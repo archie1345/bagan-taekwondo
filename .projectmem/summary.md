@@ -1,11 +1,13 @@
 # projectmem - bagan-taekwondo
 
-_Last updated: 2026-12-08_
+_Last updated: 2026-12-09_
 
 ## Project purpose
 Deterministic, auditable, explainable draw system for Taekwondo tournaments (prestasi and semi-prestasi, Kyorugi and Poomsae): intake, validation, pooling, brackets, byes, seeds, contingent separation, explainability, a review/editing web UI, and PDF/XLSX export.
 
 ## Recent issues
+- [DONE] #0001 The Node dev launcher reports exit null when a setup command cannot spawn, hiding the operating system error. [scripts/dev.mjs:68] -> sh scripts/test-dev-setup.sh passes with a missing Docker executable and with a simulated build failure. It checks the diagnostic, exit status, and that migrations stop. (fixed)
+  - Partial attempt: Setup commands now print the spawn error, signal, or exit status. The PowerShell launcher propagates the shared setup result; verification is pending.
 - [DONE] #legacy_f22a Legacy issue: fix(bracket): revert half-pixel line snapping, it broke the row join -> fix(bracket): revert half-pixel line snapping, it broke the row join (fixed)
 - [DONE] #legacy_f03a Legacy issue: fix(session): let a swap/move that degrades quality proceed with a reason -> fix(session): let a swap/move that degrades quality proceed with a reason (fixed)
 - [DONE] #legacy_d53c Legacy issue: fix(bracket): propagate the pill recentering up every round, not just leaves -> fix(bracket): propagate the pill recentering up every round, not just leaves (fixed)
@@ -15,11 +17,10 @@ Deterministic, auditable, explainable draw system for Taekwondo tournaments (pre
 - [DONE] #legacy_af4e Legacy issue: fix(export): an arena/day document lists categories in the web's own order, not the schedule's -> fix(export): an arena/day document lists categories in the web's own order, not the schedule's (fixed)
 - [DONE] #legacy_a6f2 Legacy issue: fix(bracket): draw the name-row underline on canvas, matching the elbow lines exactly -> fix(bracket): draw the name-row underline on canvas, matching the elbow lines exactly (fixed)
 - [DONE] #legacy_96c4 Legacy issue: fix(bracket): fix the x-coordinate a bye row reports, which collapsed its parent's elbow -> fix(bracket): fix the x-coordinate a bye row reports, which collapsed its parent's elbow (fixed)
-- [DONE] #legacy_6ee3 Legacy issue: fix(bracket): nudge the leaf "No." pill onto the true row midpoint -> fix(bracket): nudge the leaf "No." pill onto the true row midpoint (fixed)
-- ...and 5 older fixed issues not shown (`pjm search`, or `get_issue(issue_id)` via MCP)
+- ...and 6 older fixed issues not shown (`pjm search`, or `get_issue(issue_id)` via MCP)
 
 ## Decisions
-- No decisions logged yet.
+- Both local launchers use scripts/dev.mjs for setup. The Windows wrapper retains its three service windows; --setup-only runs provisioning independently.
 
 ## Notes
 - feat(bracket): diagonal funnel connector instead of a right-angle elbow
@@ -45,6 +46,8 @@ Deterministic, auditable, explainable draw system for Taekwondo tournaments (pre
 - `packages/export/src/model.ts`
 - `packages/export/src/schedule.ts`
 - `packages/export/src/semi-prestasi.test.ts`
+- `scripts/dev.mjs`
+- `scripts/test-dev-setup.sh`
 
 ## Open questions
 - None logged yet.

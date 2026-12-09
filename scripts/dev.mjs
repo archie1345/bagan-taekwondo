@@ -11,6 +11,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import manifest from '../package.json' with { type: 'json' };
 
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const isWindows = process.platform === 'win32';
@@ -70,9 +71,15 @@ function step(name, command, args, opts = {}) {
     ...rest,
   });
   if (result.status !== 0) {
-    log('setup', `"${name}" failed (exit ${result.status ?? result.signal}). Stopping.`);
+    const reason =
+      result.error?.message ?? (result.signal ? `signal ${result.signal}` : `exit ${result.status}`);
+    log('setup', `"${name}" failed (${reason}). Stopping.`);
     process.exit(result.status ?? 1);
   }
+}
+
+function pnpm(name, args, opts) {
+  step(name, 'npx', ['-y', manifest.packageManager, ...args], opts);
 }
 
 function waitForPostgres() {
@@ -121,20 +128,9 @@ spawnSync('docker', ['compose', 'exec', '-T', 'postgres', 'createdb', '-U', 'bag
   stdio: 'ignore',
 });
 
-if (!existsSync(join(repoRoot, 'node_modules'))) {
-  step('install dependencies (first run only)', 'npx', ['-y', 'pnpm@10.34.5', 'install']);
-}
-
-// PDF export renders through headless Chromium (Playwright), which `pnpm install` does not download
-// on its own -- without this, a PDF export attempt fails with EXPORT_GENERATION_FAILED, with no
-// obvious connection back to "did you install anything else?". Checked on every run, not just when
-// node_modules is first created: anyone who ran `pnpm install`/`pnpm dev` before this check existed
-// has node_modules already, so a "first run only" gate here would never reach them. Playwright's own
-// install command is fast and idempotent once the browser is already downloaded, so this adds only a
-// brief check to every startup, not a repeated download.
-step('ensure Chromium is downloaded for PDF export', 'npx', [
-  '-y',
-  'pnpm@10.34.5',
+pnpm('install dependencies from the lockfile', ['install', '--frozen-lockfile']);
+// Playwright installs Chromium separately from its package. This is a no-op if already installed.
+pnpm('ensure Chromium is downloaded for PDF export', [
   '--filter',
   '@bagantkd/export',
   'exec',
@@ -142,11 +138,12 @@ step('ensure Chromium is downloaded for PDF export', 'npx', [
   'install',
   'chromium',
 ]);
-
-step('build API and worker', 'npx', ['-y', 'pnpm@10.34.5', 'build']);
-step('apply database migrations', 'npx', ['-y', 'pnpm@10.34.5', '--filter', '@bagantkd/db', 'migrate'], {
+pnpm('build API and worker', ['build']);
+pnpm('apply database migrations', ['--filter', '@bagantkd/db', 'migrate'], {
   env: { DATABASE_URL: dbUrl },
 });
+
+if (process.argv.includes('--setup-only')) process.exit(0);
 
 log('setup', 'starting API, worker, and web together -- press Ctrl+C once to stop all three.');
 log('setup', `web app: http://localhost:${webPort}`);

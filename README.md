@@ -19,7 +19,7 @@ separation, explainability, a review/editing web UI, and PDF/XLSX export.
 pnpm dev
 ```
 
-Cuma itu. Satu perintah ini otomatis: nyalain database, (run pertama doang) install semua dependency,
+Cuma itu. Satu perintah ini otomatis: nyalain database, sinkronkan dependency sesuai `pnpm-lock.yaml`,
 pastikan Chromium buat export PDF sudah ter-download (dicek tiap run, cepat kalau sudah ada), build,
 jalanin migration, lalu jalanin API + worker + web app-nya bareng di satu terminal. Run pertama agak
 lama (beberapa menit, karena instalasi); run berikutnya cepat.
@@ -77,6 +77,8 @@ Kalau langkah 7 gagal dengan pesan `EXPORT_GENERATION_FAILED`, lihat Troubleshoo
   kebaca kode barunya, meskipun file di disk sudah ke-build ulang.
 - **Docker belum nyala** → `pnpm dev` akan gagal di langkah "start PostgreSQL". Buka Docker Desktop
   dulu, tunggu sampai statusnya running, baru coba lagi.
+- Untuk cek setup tanpa membuka API, worker, atau web, jalankan `node scripts/dev.mjs --setup-only`.
+  Perintah ini tetap menyalakan PostgreSQL, memasang dependency, menjalankan build, dan menerapkan migration.
 - Error lain saat `pnpm dev`? Baca baris `[setup]` paling akhir di terminal — tiap langkah dicetak
   dengan jelas (`scripts/dev.mjs`), jadi biasanya langsung kelihatan langkah mana yang gagal.
 
@@ -119,6 +121,7 @@ double-check `git status` before staging if you're unsure whether something shou
 
 ```bash
 pnpm install
+sh scripts/test-dev-setup.sh   # check local setup in isolation without Docker (POSIX shell)
 pnpm typecheck          # build + typecheck sources, tests, API, web
 pnpm lint               # strict type-checked ESLint + determinism rules
 pnpm format             # prettier --write .
