@@ -16,7 +16,7 @@ const available = existsSync(datasetPath);
 describe.skipIf(!available)('golden 2026: engine stages 1–4 on the real intake snapshot', () => {
   it('re-derives all 238 categories with no disagreement; a full-scope draw is refused for blocked categories', () => {
     const ruleSet = JSON.parse(
-      readFileSync(root('fixtures/rulesets/piala-gubernur-2026.provisional.json'), 'utf-8'),
+      readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8'),
     ) as RuleSet;
     const intake = runIntake({ sourceName: 'REAL_2026', bytes: readFileSync(datasetPath), ruleSet });
     if (!intake.snapshot) throw new Error('no snapshot');

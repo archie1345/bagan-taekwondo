@@ -9,6 +9,7 @@ import { ExportPanel } from '../../../../../components/ExportPanel';
 import { RevisionConflictBanner } from '../../../../../components/RevisionConflictBanner';
 import {
   api,
+  newIdempotencyKey,
   type CommandOutcome,
   type CommandVerdict,
   type EntryDisplay,
@@ -344,7 +345,7 @@ export default function SesiPage() {
         toPoolUid,
         toSlot: null,
         expectedLockVersion: revision.lock_version,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: newIdempotencyKey(),
         reason,
         complaintId: null,
       }),
@@ -356,7 +357,7 @@ export default function SesiPage() {
         entryA: entryIdA,
         entryB: entryIdB,
         expectedLockVersion: revision.lock_version,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: newIdempotencyKey(),
         reason,
         complaintId: null,
       }),
@@ -370,7 +371,7 @@ export default function SesiPage() {
           matchId,
           displayNo,
           expectedLockVersion: revision.lock_version,
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey: newIdempotencyKey(),
         }),
       );
       if (result.ok) {

@@ -17,7 +17,7 @@ import { defaultSyntheticOptions, generateSyntheticCsv, generateSyntheticRows } 
 /** Production readiness: determinism across processes and workers, benchmark schema, fresh CLI runs. */
 const root = (p: string) => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
 const pkg = fileURLToPath(new URL('../', import.meta.url));
-const rulesPath = root('fixtures/rulesets/piala-gubernur-2026.provisional.json');
+const rulesPath = root('fixtures/rulesets/class_under.json');
 const ruleSet = JSON.parse(readFileSync(rulesPath, 'utf-8')) as RuleSet;
 const tsx = ['--conditions=source', '--import', 'tsx'];
 

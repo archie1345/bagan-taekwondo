@@ -39,7 +39,7 @@ export interface SemiFixtureCategory {
 }
 
 const BELTS = ['GEUP_9', 'GEUP_8', 'GEUP_7', 'GEUP_6', 'GEUP_5', 'GEUP_4'] as const;
-/** Mirrors the real ruleset's curated `rule_belt.label` shape (fixtures/rulesets/piala-gubernur-2026.provisional.json) so synthetic PDFs exercise the same rendering path as production. */
+/** Mirrors the real ruleset's curated `rule_belt.label` shape (fixtures/rulesets/class_under.json) so synthetic PDFs exercise the same rendering path as production. */
 const BELT_LABELS: Readonly<Record<(typeof BELTS)[number], string>> = {
   GEUP_9: 'Geup 9 (kuning)',
   GEUP_8: 'Geup 8 (kuning strip hijau)',

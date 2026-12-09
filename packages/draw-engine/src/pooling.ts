@@ -38,6 +38,7 @@ export interface ResolvedPolicy {
   readonly contingentWeightPermille: number;
   readonly tier1SlackFp: number;
   readonly budgetPerEntry: number;
+  readonly allowMissingMeasures?: boolean;
 }
 
 const FIELD = { WEIGHT: 'weightG', HEIGHT: 'heightMm', BELT: 'beltRank' } as const;
@@ -48,7 +49,12 @@ const VALUE: Readonly<Record<ToleranceDimension, (e: PoolEntry) => number | null
   BELT: (e) => e.beltRank,
 };
 
-export function resolvePolicy(rs: RuleSet, policy: PoolPolicy, ageDivisionCode: string): ResolvedPolicy {
+export function resolvePolicy(
+  rs: RuleSet,
+  policy: PoolPolicy,
+  ageDivisionCode: string,
+  options?: { readonly allowMissingMeasures?: boolean },
+): ResolvedPolicy {
   const dimensions: Dimension[] = [];
   // The order of `tolerances` in the rule set is the priority order (used for tie-breaks and
   // the BALANCED ordering); costs come only from the configured slopes.
@@ -94,6 +100,7 @@ export function resolvePolicy(rs: RuleSet, policy: PoolPolicy, ageDivisionCode: 
     contingentWeightPermille: policy.tiers.contingentWeightPermille,
     tier1SlackFp: policy.tiers.tier1SlackFp,
     budgetPerEntry: policy.localSearchBudgetPerEntry,
+    ...(options?.allowMissingMeasures ? { allowMissingMeasures: true } : {}),
   };
 }
 
@@ -207,7 +214,7 @@ export function poolCost(members: readonly PoolEntry[], p: ResolvedPolicy): Pool
     for (const m of members) {
       const v = m[d.field];
       if (v === null) {
-        tier0 += 1;
+        if (!p.allowMissingMeasures) tier0 += 1;
         continue;
       }
       if (v < lo) lo = v;
@@ -220,7 +227,13 @@ export function poolCost(members: readonly PoolEntry[], p: ResolvedPolicy): Pool
   }
   if (p.beltHard) {
     const bands = new Set(
-      members.map((m) => (m.beltRank === null ? '?' : (p.beltHard?.bandOf.get(m.beltRank) ?? '?'))),
+      members.flatMap((m) =>
+        m.beltRank === null
+          ? p.allowMissingMeasures
+            ? []
+            : ['?']
+          : [p.beltHard?.bandOf.get(m.beltRank) ?? '?'],
+      ),
     );
     if (bands.size > 1 || bands.has('?')) tier0 += 1;
   }
@@ -269,7 +282,7 @@ export function tier0Causes(members: readonly PoolEntry[], p: ResolvedPolicy): s
     for (const m of members) {
       const v = m[d.field];
       if (v === null) {
-        out.push('MEASURE_MISSING');
+        if (!p.allowMissingMeasures) out.push('MEASURE_MISSING');
         continue;
       }
       if (v < lo) lo = v;
@@ -280,7 +293,13 @@ export function tier0Causes(members: readonly PoolEntry[], p: ResolvedPolicy): s
   }
   if (p.beltHard) {
     const bands = new Set(
-      members.map((m) => (m.beltRank === null ? '?' : (p.beltHard?.bandOf.get(m.beltRank) ?? '?'))),
+      members.flatMap((m) =>
+        m.beltRank === null
+          ? p.allowMissingMeasures
+            ? []
+            : ['?']
+          : [p.beltHard?.bandOf.get(m.beltRank) ?? '?'],
+      ),
     );
     if (bands.size > 1 || bands.has('?')) out.push('BELT_BAND_MISMATCH');
   }

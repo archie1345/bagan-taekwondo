@@ -21,7 +21,7 @@ import { testBackends, type TestDb } from './testing/test-db.js';
  */
 const root = (p: string) => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
 const ruleSet = JSON.parse(
-  readFileSync(root('fixtures/rulesets/piala-gubernur-2026.provisional.json'), 'utf-8'),
+  readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8'),
 ) as RuleSet;
 const csv = readFileSync(root('fixtures/intake/dirty-cases.csv'));
 

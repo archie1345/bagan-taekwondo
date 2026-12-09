@@ -8,7 +8,7 @@ import { assessRuleSet, type RuleSetFinding } from './readiness.js';
 import type { RuleSet } from './schema.js';
 
 const fixturePath = fileURLToPath(
-  new URL('../../../fixtures/rulesets/piala-gubernur-2026.provisional.json', import.meta.url),
+  new URL('../../../fixtures/rulesets/class_under.json', import.meta.url),
 );
 const loadFixture = (): RuleSet => JSON.parse(readFileSync(fixturePath, 'utf-8')) as RuleSet;
 const codes = (findings: readonly RuleSetFinding[], level?: RuleSetFinding['level']) =>

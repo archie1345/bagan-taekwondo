@@ -13,7 +13,7 @@ import pg from 'pg';
  * apps/api's own contract tests use, just driven from the web app's E2E harness. */
 const root = (p: string) => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
 export const baseRuleSet = JSON.parse(
-  readFileSync(root('fixtures/rulesets/piala-gubernur-2026.provisional.json'), 'utf-8'),
+  readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8'),
 ) as RuleSet;
 const csv = readFileSync(root('fixtures/intake/dirty-cases.csv'));
 

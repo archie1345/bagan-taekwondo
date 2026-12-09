@@ -8,7 +8,7 @@ import type {
 } from '@bagantkd/domain';
 import { compareStrings, deterministicUuid, fingerprint, sortedBy, type Fingerprint } from '@bagantkd/shared';
 
-import type { IntakeEntry, Person } from './types.js';
+import type { IntakeEntry, NormalizedRow, Person } from './types.js';
 
 /**
  * The immutable input of a draw (instruction 5): exactly what the engine sees, nothing more.
@@ -63,9 +63,13 @@ export function buildSnapshot(args: {
   entries: readonly IntakeEntry[];
   persons: readonly Person[];
   unresolvedRows: readonly string[];
+  rows?: readonly NormalizedRow[];
+  treatDataIssuesAsWarning?: boolean;
 }): { snapshot: IntakeSnapshot; fingerprint: Fingerprint } {
   const personOfRow = new Map<string, Person>();
   for (const p of args.persons) for (const r of p.rowRefs) personOfRow.set(r, p);
+  const rowByRef = new Map((args.rows ?? []).map((r) => [r.ref, r]));
+  const lenient = args.treatDataIssuesAsWarning === true;
   const athleteId = (p: Person) => deterministicUuid('bagantkd/person', `${args.tournamentCode}|${p.ref}`);
 
   const entries: SnapshotEntry[] = [];
@@ -94,15 +98,16 @@ export function buildSnapshot(args: {
       blockingReasons: e.blockingReasons,
       members: e.memberRows.map((ref) => {
         const p = personOfRow.get(ref);
+        const r = lenient ? rowByRef.get(ref) : undefined;
         return {
           athleteId: p
             ? athleteId(p)
             : deterministicUuid('bagantkd/person', `${args.tournamentCode}|ROW:${ref}`),
-          gender: p?.gender ?? null,
-          birthYear: p?.birthYear ?? null,
-          beltCode: p?.beltCode ?? null,
-          heightMm: p?.heightMm ?? null,
-          weightG: p?.weightG ?? null,
+          gender: lenient ? (r?.fields.gender.value ?? p?.gender ?? null) : (p?.gender ?? null),
+          birthYear: lenient ? (r?.birthYear ?? p?.birthYear ?? null) : (p?.birthYear ?? null),
+          beltCode: lenient ? (r?.fields.belt.value ?? p?.beltCode ?? null) : (p?.beltCode ?? null),
+          heightMm: lenient ? (r?.fields.heightMm.value ?? p?.heightMm ?? null) : (p?.heightMm ?? null),
+          weightG: lenient ? (r?.fields.weightG.value ?? p?.weightG ?? null) : (p?.weightG ?? null),
         };
       }),
     });

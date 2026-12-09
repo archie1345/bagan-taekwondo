@@ -5,7 +5,7 @@ Audit only. No code was changed to produce this document. Baseline audited: comm
 
 Evidence sources: direct code reading (`packages/rules`, `packages/draw-engine`, `packages/intake`,
 `packages/domain`, `packages/db`, `apps/api`, `apps/web`, `packages/export`), the real committee
-rule-set fixture `fixtures/rulesets/piala-gubernur-2026.provisional.json`, and live execution of the
+rule-set fixture `fixtures/rulesets/class_under.json`, and live execution of the
 unmodified pooling engine (`packages/draw-engine/src/pooling.ts`) against that fixture for n = 1–20
 and four synthetic contingent scenarios (scripts run via `tsx`, not committed, not part of the test
 suite — pure observation).

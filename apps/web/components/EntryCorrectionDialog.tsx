@@ -50,7 +50,7 @@ export function EntryCorrectionDialog({
   tournamentId: string;
   actorId: string;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (res?: { remixed?: boolean; remixedDrawRunId?: string | null }) => void;
 }) {
   const first = entry.members[0];
   const [fullName, setFullName] = useState(first?.fullName ?? '');
@@ -109,11 +109,12 @@ export function EntryCorrectionDialog({
     return withCurrent(options, weightClass, vocabularyLoaded);
   }, [vocabulary, vocabularyLoaded, ageDivision, gender, entry.declared.stream, weightClass]);
 
+  const isKyorugi = entry.declared.discipline === 'KYORUGI';
   const save = async () => {
     setSaving(true);
     setError(null);
     try {
-      await api.correctEntry(actorId, tournamentId, entry.entryId, {
+      const res = await api.correctEntry(actorId, tournamentId, entry.entryId, {
         fullName: fullName.trim() || null,
         gender: gender === 'MALE' || gender === 'FEMALE' ? gender : null,
         birthDate: birthDate.trim() || null,
@@ -122,9 +123,9 @@ export function EntryCorrectionDialog({
         contingent: contingent.trim() || null,
         beltCode: beltCode.trim() || null,
         declaredAgeDivision: ageDivision.trim() || null,
-        declaredClass: weightClass.trim() || null,
+        declaredClass: isKyorugi ? weightClass.trim() || null : null,
       });
-      onSaved();
+      onSaved(res);
     } catch (e) {
       setError(e instanceof ApiClientError ? e.message : e instanceof Error ? e.message : 'Gagal menyimpan');
     } finally {
@@ -241,27 +242,29 @@ export function EntryCorrectionDialog({
               ))}
             </select>
           </label>
-          <label>
-            Class / kelas berat
-            <select
-              value={weightClass}
-              onChange={(e) => setWeightClass(e.target.value)}
-              style={{ width: '100%' }}
-              disabled={weightClassOptions.length === 0}
-            >
-              <option value="">·</option>
-              {weightClassOptions.map((o) => (
-                <option key={o.code} value={o.code}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            {weightClassOptions.length === 0 ? (
-              <span style={{ display: 'block', fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>
-                Pilih Divisi (dan Jenis Kelamin) dahulu untuk melihat pilihan class.
-              </span>
-            ) : null}
-          </label>
+          {isKyorugi ? (
+            <label>
+              Class / kelas berat
+              <select
+                value={weightClass}
+                onChange={(e) => setWeightClass(e.target.value)}
+                style={{ width: '100%' }}
+                disabled={weightClassOptions.length === 0}
+              >
+                <option value="">·</option>
+                {weightClassOptions.map((o) => (
+                  <option key={o.code} value={o.code}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              {weightClassOptions.length === 0 ? (
+                <span style={{ display: 'block', fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>
+                  Pilih Divisi (dan Jenis Kelamin) dahulu untuk melihat pilihan class.
+                </span>
+              ) : null}
+            </label>
+          ) : null}
         </section>
 
         {error ? <p style={{ color: 'var(--red)', fontSize: 13 }}>{error}</p> : null}

@@ -6,7 +6,7 @@ import type { NextConfig } from 'next';
  * that guard and silently breaks client-side data fetching in the preview pane.
  */
 const nextConfig: NextConfig = {
-  allowedDevOrigins: ['127.0.0.1', 'localhost'],
+  allowedDevOrigins: ['127.0.0.1', 'localhost', '172.31.142.81'],
 };
 
 export default nextConfig;

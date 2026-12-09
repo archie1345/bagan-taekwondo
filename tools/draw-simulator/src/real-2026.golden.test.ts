@@ -47,7 +47,7 @@ describe.skipIf(!available)('golden dataset: Piala Gubernur 2026 registrations',
       datasetName: 'REAL_2026',
       datasetBytes: bytes,
       ruleSet: JSON.parse(
-        readFileSync(root('fixtures/rulesets/piala-gubernur-2026.provisional.json'), 'utf-8'),
+        readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8'),
       ) as RuleSet,
       engineVersion: ENGINE_VERSION,
       purpose: 'SIMULATION' as const,

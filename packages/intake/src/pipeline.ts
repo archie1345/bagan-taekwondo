@@ -29,6 +29,12 @@ export interface IntakeRequest {
   readonly bytes: Uint8Array;
   /** Validated here; an invalid rule set is fatal (RULE_SET_INVALID), never partially applied. */
   readonly ruleSet: unknown;
+  /**
+   * When true, all data-quality issues are downgraded to WARNING (still flagged, never blocking
+   * entries whose category can be resolved) and raw parsed measurements are kept on snapshot members
+   * so bracket generation can proceed without withholding imperfect participant rows.
+   */
+  readonly treatDataIssuesAsWarning?: boolean;
 }
 
 export interface IntakeResult {
@@ -118,9 +124,20 @@ export function runIntake(req: IntakeRequest): IntakeResult {
   }
   const duplicateIds = new Set([...idCounts].filter(([id, n]) => id !== '' && n > 1).map(([id]) => id));
 
-  const processed = records.map((r) => processRow(r, rs, duplicateIds));
-  const { persons, issues: personIssues } = resolvePersons(processed);
-  const { entries, unresolvedRows, issues: groupIssues } = reconstructEntries(processed, persons, rs);
+  const lenient = req.treatDataIssuesAsWarning === true;
+  const asWarning = (i: IntakeIssue): IntakeIssue =>
+    lenient && i.severity === 'ERROR' ? { ...i, severity: 'WARNING' } : i;
+
+  const processed = records.map((r) => {
+    const row = processRow(r, rs, duplicateIds);
+    return lenient ? { ...row, issues: row.issues.map(asWarning) } : row;
+  });
+  const resolvedPersons = resolvePersons(processed);
+  const persons = resolvedPersons.persons;
+  const personIssues = lenient ? resolvedPersons.issues.map(asWarning) : resolvedPersons.issues;
+  const { entries, unresolvedRows, issues: groupIssues } = reconstructEntries(processed, persons, rs, {
+    treatDataIssuesAsWarning: lenient,
+  });
 
   // Group issues belong to rows: attach them so every row carries its complete issue list.
   const groupIssuesByRow = new Map<string, IntakeIssue[]>();
@@ -156,6 +173,8 @@ export function runIntake(req: IntakeRequest): IntakeResult {
     entries,
     persons,
     unresolvedRows,
+    rows,
+    treatDataIssuesAsWarning: lenient,
   });
 
   return {

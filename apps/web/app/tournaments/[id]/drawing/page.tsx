@@ -84,6 +84,12 @@ function Preflight({ p, tournamentId }: { p: DrawPreflight; tournamentId: string
         Masalah terbuka: {p.openIssues.error} kesalahan, {p.openIssues.warning} peringatan. Peserta diblokir
         tidak ikut diundi. <a href={`/tournaments/${tournamentId}/peserta`}>Lihat peserta</a>
       </div>
+      {p.openIssues.error + p.openIssues.warning > 0 ? (
+        <div className="upload-note upload-note-warning" role="status" data-testid="preflight-data-warning">
+          Masalah data bersifat peringatan dan tetap dapat dilewati untuk memproses bagan. Jika data peserta
+          diubah melalui aplikasi nanti, bagan dapat langsung diacak ulang (remix) tanpa unggah ulang.
+        </div>
+      ) : null}
 
       <div data-testid="preflight-ruleset">
         <strong>Set aturan:</strong>{' '}

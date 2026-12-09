@@ -7,7 +7,11 @@ import HomePage from './page';
 const push = vi.fn();
 const replace = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace }) }));
-vi.mock('../lib/api', () => ({ previewSps: vi.fn(), uploadSps: vi.fn() }));
+vi.mock('../lib/api', () => ({
+  newIdempotencyKey: () => 'idemp-test',
+  previewSps: vi.fn(),
+  uploadSps: vi.fn(),
+}));
 
 const setTournament = vi.fn();
 const setActor = vi.fn();

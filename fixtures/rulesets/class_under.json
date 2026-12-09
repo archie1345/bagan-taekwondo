@@ -708,16 +708,6 @@
           "upperInclusiveG": 73000
         },
         {
-          "code": "-57",
-          "lowerExclusiveG": 53000,
-          "upperInclusiveG": 57000
-        },
-        {
-          "code": "+73",
-          "lowerExclusiveG": 73000,
-          "upperInclusiveG": null
-        },
-        {
           "code": "+73",
           "lowerExclusiveG": 73000,
           "upperInclusiveG": null
@@ -1288,44 +1278,43 @@
         {
           "code": "-23",
           "lowerExclusiveG": 20000,
-          "upperInclusiveG": 22000
+          "upperInclusiveG": 23000
         },
         {
           "code": "-26",
-          "lowerExclusiveG": 24000,
+          "lowerExclusiveG": 23000,
           "upperInclusiveG": 26000
         },
         {
           "code": "-30",
-          "lowerExclusiveG": 28000,
+          "lowerExclusiveG": 26000,
           "upperInclusiveG": 30000
         },
         {
           "code": "-34",
           "lowerExclusiveG": 30000,
-          "upperInclusiveG": 33000
+          "upperInclusiveG": 34000
         },
         {
           "code": "-38",
-          "lowerExclusiveG": 33000,
-          "upperInclusiveG": 36000
+          "lowerExclusiveG": 34000,
+          "upperInclusiveG": 38000
         },
         {
           "code": "-43",
-          "lowerExclusiveG": 39000,
-          "upperInclusiveG": 42000
+          "lowerExclusiveG": 38000,
+          "upperInclusiveG": 43000
         },
         {
           "code": "-48",
-          "lowerExclusiveG": 42000,
-          "upperInclusiveG": 45000
+          "lowerExclusiveG": 43000,
+          "upperInclusiveG": 48000
         },
         {
           "code": "-53",
-          "lowerExclusiveG": 45000,
+          "lowerExclusiveG": 48000,
           "upperInclusiveG": 53000
         },
-        
         {
           "code": "+53",
           "lowerExclusiveG": 53000,
@@ -1360,7 +1349,7 @@
         },
         {
           "code": "-30",
-          "lowerExclusiveG": 24000,
+          "lowerExclusiveG": 26000,
           "upperInclusiveG": 30000
         },
         {
@@ -1370,7 +1359,7 @@
         },
         {
           "code": "-38",
-          "lowerExclusiveG": 30000,
+          "lowerExclusiveG": 34000,
           "upperInclusiveG": 38000
         },
         {

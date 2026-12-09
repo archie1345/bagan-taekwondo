@@ -125,6 +125,7 @@ export async function persistSpsUpload(db: Db, args: SpsUploadArgs): Promise<Sps
       sourceName: 'sps-upload.xlsx',
       bytes: args.participantCsv,
       ruleSet: args.ruleSet,
+      treatDataIssuesAsWarning: true,
     });
     if (!intake.snapshot) {
       throw new DomainError(

@@ -18,6 +18,7 @@ import { RevisionConflictBanner } from '../../../../../components/RevisionConfli
 import { SwapEntryDialog } from '../../../../../components/SwapEntryDialog';
 import {
   api,
+  newIdempotencyKey,
   type CategorySummary,
   type CommandOutcome,
   type CommandVerdict,
@@ -117,7 +118,7 @@ export default function CategoryDetailPage() {
           matchId,
           displayNo,
           expectedLockVersion: lockVersion,
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey: newIdempotencyKey(),
         }),
       );
     } finally {
@@ -247,7 +248,7 @@ export default function CategoryDetailPage() {
                           toPoolUid,
                           toSlot: null,
                           expectedLockVersion: lockVersion,
-                          idempotencyKey: crypto.randomUUID(),
+                          idempotencyKey: newIdempotencyKey(),
                           reason,
                           complaintId: null,
                         }),
@@ -261,7 +262,7 @@ export default function CategoryDetailPage() {
                           toArenaCode,
                           toOrder,
                           expectedLockVersion: lockVersion,
-                          idempotencyKey: crypto.randomUUID(),
+                          idempotencyKey: newIdempotencyKey(),
                           reason,
                           complaintId: null,
                         }),
@@ -329,7 +330,7 @@ export default function CategoryDetailPage() {
                   toPoolUid: poolUid,
                   toSlot: null,
                   expectedLockVersion: lockVersion,
-                  idempotencyKey: crypto.randomUUID(),
+                  idempotencyKey: newIdempotencyKey(),
                   reason,
                   complaintId: null,
                 }),
@@ -351,7 +352,7 @@ export default function CategoryDetailPage() {
                   entryA: swapTarget.entryId,
                   entryB: otherEntryId,
                   expectedLockVersion: lockVersion,
-                  idempotencyKey: crypto.randomUUID(),
+                  idempotencyKey: newIdempotencyKey(),
                   reason,
                   complaintId: null,
                 }),

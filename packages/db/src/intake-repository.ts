@@ -32,8 +32,10 @@ export interface PersistIntakeArgs {
   readonly ruleSetId: string;
   readonly actorId: string;
   readonly result: IntakeResult;
-  readonly nikKeys: NikKeys;
+  readonly nikKeys?: NikKeys;
   readonly mode: IntakeMode;
+  /** When true during REIMPORT, binds newly created validation_issue rows to existing live ENTRY/ATHLETE rows. */
+  readonly linkIssuesToLiveParticipants?: boolean;
 }
 
 export interface PersistIntakeOutcome {
@@ -210,7 +212,48 @@ export async function persistIntake(tx: SqlExecutor, args: PersistIntakeArgs): P
   for (const p of result.persons) for (const r of p.rowRefs) personOfRow.set(r, p);
   const intakeEntries = new Map(result.entries.map((e) => [e.ref, e]));
   const materialized = new Set(args.mode === 'INITIAL' ? snapshot.entries.map((e) => e.externalRef) : []);
+
+  const liveEntryByRef = new Map<string, string>();
+  const liveEntryByRowRef = new Map<string, string>();
+  const liveAthleteByPersonRef = new Map<string, string>();
+  if (args.linkIssuesToLiveParticipants) {
+    const liveEntries = await tx.query<{ id: string; external_ref: string | null }>(
+      `select id, external_ref from entry where tournament_id = $1 and external_ref is not null`,
+      [tournamentId],
+    );
+    for (const le of liveEntries) {
+      if (le.external_ref) liveEntryByRef.set(le.external_ref, le.id);
+    }
+    for (const ie of result.entries) {
+      const eid = liveEntryByRef.get(ie.ref);
+      if (eid) {
+        for (const rRef of ie.memberRows) liveEntryByRowRef.set(rRef, eid);
+      }
+    }
+    const liveAthletes = await tx.query<{ id: string; person_ref: string | null }>(
+      `select id, person_ref from athlete where tournament_id = $1 and person_ref is not null`,
+      [tournamentId],
+    );
+    for (const la of liveAthletes) {
+      if (la.person_ref) liveAthleteByPersonRef.set(la.person_ref, la.id);
+    }
+  }
+
   const subjectOf = (i: IntakeIssue): { type: string; id: string } => {
+    if (args.linkIssuesToLiveParticipants) {
+      if (i.subject.kind === 'PERSON') {
+        const aid = liveAthleteByPersonRef.get(i.subject.ref);
+        if (aid) return { type: 'ATHLETE', id: aid };
+      }
+      if (i.subject.kind === 'ENTRY') {
+        const eid = liveEntryByRef.get(i.subject.ref);
+        if (eid) return { type: 'ENTRY', id: eid };
+      }
+      if (i.subject.kind === 'ROW') {
+        const eid = liveEntryByRowRef.get(i.subject.ref);
+        if (eid) return { type: 'ENTRY', id: eid };
+      }
+    }
     if (i.subject.kind === 'PERSON' && args.mode === 'INITIAL')
       return { type: 'ATHLETE', id: athleteId(i.subject.ref) };
     if (i.subject.kind === 'ENTRY' && materialized.has(i.subject.ref))
@@ -283,6 +326,8 @@ export async function persistIntake(tx: SqlExecutor, args: PersistIntakeArgs): P
 
     // Registered values come from the source rows; a field that conflicts across a person's rows
     // is stored as null (the ATHLETE_ATTRIBUTE_CONFLICT issue and the raw rows keep every value).
+    if (!args.nikKeys) throw new DomainError('NIK_KEY_MISSING', {}, 'nikKeys required for INITIAL intake');
+    const nikKeys = args.nikKeys;
     const athletes = result.persons.map((p) => {
       const first = rowByRef.get(p.rowRefs[0] ?? '');
       if (!first) throw new DomainError('INTAKE_PERSON_ROW_MISSING', { person: p.ref });
@@ -299,8 +344,8 @@ export async function persistIntake(tx: SqlExecutor, args: PersistIntakeArgs): P
         registered_height_mm: has('HEIGHT') ? null : f.heightMm.value,
         registered_weight_g: has('WEIGHT') ? null : f.weightG.value,
         registered_belt_code: has('BELT') ? null : f.belt.value,
-        nik_ciphertext_hex: nik === null ? null : Buffer.from(encryptNik(nik, args.nikKeys)).toString('hex'),
-        nik_blind_index: nik === null ? null : nikBlindIndex(nik, args.nikKeys),
+        nik_ciphertext_hex: nik === null ? null : Buffer.from(encryptNik(nik, nikKeys)).toString('hex'),
+        nik_blind_index: nik === null ? null : nikBlindIndex(nik, nikKeys),
         nik_format_valid: nik === null ? null : /^\d{16}$/.test(nik),
         source_import_row_id: rowId(first.ref),
       };

@@ -15,6 +15,7 @@ import type { RuleSet } from '@bagantkd/rules';
 import { categoryKeyDims, DomainError } from '@bagantkd/shared';
 
 import type { Db } from './db.js';
+import { loadEffectiveAthletes } from './live-correction-repository.js';
 
 /**
  * DB read -> canonical ExportModel (Phase 6 ACCEPTANCE §3). This is the ONLY place export code
@@ -288,23 +289,9 @@ async function loadEntryDisplays(
     [entryIds],
   );
   const athleteIds = [...new Set(members.map((m) => m.athlete_id))];
-  const athletes = athleteIds.length
-    ? await db.query<{
-        id: string;
-        full_name: string | null;
-        gender: string | null;
-        registered_weight_g: number | null;
-        registered_height_mm: number | null;
-        registered_belt_code: string | null;
-      }>(
-        `select id, full_name, gender, registered_weight_g, registered_height_mm, registered_belt_code
-         from athlete where id = any($1::uuid[])`,
-        [athleteIds],
-      )
-    : [];
-  const athleteById = new Map(athletes.map((a) => [a.id, a]));
+  const athleteById = await loadEffectiveAthletes(db, athleteIds);
 
-  const beltCodes = [...new Set(athletes.map((a) => a.registered_belt_code).filter((c): c is string => !!c))];
+  const beltCodes = [...new Set([...athleteById.values()].map((a) => a.beltCode).filter((c): c is string => !!c))];
   const beltLabelByCode =
     ruleSetId && beltCodes.length
       ? new Map(
@@ -323,12 +310,12 @@ async function loadEntryDisplays(
       .map((m) => athleteById.get(m.athlete_id))
       .filter((a): a is NonNullable<typeof a> => !!a)
       .map((a) => ({
-        fullName: a.full_name,
+        fullName: a.fullName,
         gender: a.gender,
-        weightG: a.registered_weight_g,
-        heightMm: a.registered_height_mm,
-        beltCode: a.registered_belt_code,
-        beltLabel: a.registered_belt_code ? (beltLabelByCode.get(a.registered_belt_code) ?? null) : null,
+        weightG: a.weightG,
+        heightMm: a.heightMm,
+        beltCode: a.beltCode,
+        beltLabel: a.beltCode ? (beltLabelByCode.get(a.beltCode) ?? null) : null,
       }));
     return {
       id: e.id,

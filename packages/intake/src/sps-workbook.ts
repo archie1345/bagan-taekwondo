@@ -107,7 +107,7 @@ export function resolveSpsSheetNames(sheetNames: readonly string[]): ResolvedSps
   const participantSheet = findOneSheet(
     sheetNames,
     'semi-prestasi (participant roster) sheet',
-    (key) => key === 'semiprestasi',
+    (key) => key.includes('semi') && key.includes('prestasi'),
   );
   return { jadwalSheet, participantSheet };
 }

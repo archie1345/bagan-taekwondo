@@ -151,7 +151,7 @@ log('setup', `web app: http://localhost:${webPort}`);
 // Both hostnames are allowed since the browser's Origin header depends on which one the user
 // actually types into the address bar (http://localhost:3001 vs http://127.0.0.1:3001) -- without
 // this, the web app's fetch calls fail silently with "Failed to fetch" (CORS, invisible to curl).
-const corsOrigin = `http://localhost:${webPort},http://127.0.0.1:${webPort}`;
+const corsOrigin = `http://localhost:${webPort},http://127.0.0.1:${webPort},http://172.31.142.81:${webPort}`;
 
 const children = [
   runService('api', 'node', ['apps/api/dist/main.js'], {

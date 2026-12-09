@@ -18,7 +18,7 @@ The 2026 registration file contains personal data of minors and is not in git. C
 
 ```bash
 pnpm simulate --dataset "data/private/DATA_KOLEKTIF_FESTIVAL_PRESTASI - query_kolektif.csv" \
-  --rules fixtures/rulesets/piala-gubernur-2026.provisional.json \
+  --rules fixtures/rulesets/class_under.json \
   --baseline fixtures/baselines/committee-2026.json --seeds range:1..20 --out out/simulations
 ```
 
@@ -26,7 +26,7 @@ pnpm simulate --dataset "data/private/DATA_KOLEKTIF_FESTIVAL_PRESTASI - query_ko
 
 ```bash
 pnpm simulate --dataset "data/private/DATA_KOLEKTIF_FESTIVAL_PRESTASI - query_kolektif.csv" \
-  --rules fixtures/rulesets/piala-gubernur-2026.provisional.json --replay 100 --out out/simulations
+  --rules fixtures/rulesets/class_under.json --replay 100 --out out/simulations
 GOLDEN_REPLAY_RUNS=100 pnpm test:golden       # also checks the recorded engine fingerprint
 ```
 
@@ -34,13 +34,13 @@ GOLDEN_REPLAY_RUNS=100 pnpm test:golden       # also checks the recorded engine 
 
 ```bash
 pnpm benchmark --name REAL_2026 --dataset "data/private/DATA_KOLEKTIF_FESTIVAL_PRESTASI - query_kolektif.csv" \
-  --rules fixtures/rulesets/piala-gubernur-2026.provisional.json --seeds 20260827,1,2 \
+  --rules fixtures/rulesets/class_under.json --seeds 20260827,1,2 \
   --out docs/reports/phase3-benchmarks/REAL_2026.json
 pnpm benchmark --name SYNTHETIC_5K --synthetic 5000 --readiness DRAW_ELIGIBLE_ONLY \
-  --rules fixtures/rulesets/piala-gubernur-2026.provisional.json --seeds 20260827,1,2 \
+  --rules fixtures/rulesets/class_under.json --seeds 20260827,1,2 \
   --out docs/reports/phase3-benchmarks/SYNTHETIC_5K.json
 pnpm benchmark --name SYNTHETIC_10K --synthetic 10000 --readiness DRAW_ELIGIBLE_ONLY \
-  --rules fixtures/rulesets/piala-gubernur-2026.provisional.json --seeds 20260827 \
+  --rules fixtures/rulesets/class_under.json --seeds 20260827 \
   --out docs/reports/phase3-benchmarks/SYNTHETIC_10K.json
 ```
 

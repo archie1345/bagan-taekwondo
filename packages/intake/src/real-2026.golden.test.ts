@@ -70,7 +70,7 @@ describe.skipIf(!available)('golden 2026 intake: O3 (TypeScript) vs O1 (acceptan
   let report: TransformationReport;
   beforeAll(() => {
     const ruleSet = JSON.parse(
-      readFileSync(root('fixtures/rulesets/piala-gubernur-2026.provisional.json'), 'utf-8'),
+      readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8'),
     ) as RuleSet;
     result = runIntake({ sourceName: 'REAL_2026', bytes: readFileSync(datasetPath), ruleSet });
     report = buildTransformationReport(result);
@@ -116,7 +116,7 @@ describe.skipIf(!available)('golden 2026 intake: O3 (TypeScript) vs O1 (acceptan
 
   it('E9: is deterministic — same bytes and rules give the same snapshot fingerprint', () => {
     const ruleSet = JSON.parse(
-      readFileSync(root('fixtures/rulesets/piala-gubernur-2026.provisional.json'), 'utf-8'),
+      readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8'),
     ) as RuleSet;
     const again = runIntake({ sourceName: 'REAL_2026', bytes: readFileSync(datasetPath), ruleSet });
     expect(again.snapshotFingerprint).toBe(result.snapshotFingerprint);

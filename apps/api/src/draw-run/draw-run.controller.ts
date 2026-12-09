@@ -1,6 +1,7 @@
 import { createDrawRun, type Db } from '@bagantkd/db';
 import type { SnapshotEntry } from '@bagantkd/intake';
 import type { RuleSet } from '@bagantkd/rules';
+import { compareCategoriesByWeightClass } from '@bagantkd/shared';
 import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, Post, UseGuards } from '@nestjs/common';
 
 import type { Actor } from '../auth/actor';
@@ -48,6 +49,7 @@ export class DrawRunController {
     const assumptionsRaw = b['assumptions'];
     if (assumptionsRaw !== undefined && assumptionsRaw !== null && typeof assumptionsRaw !== 'object')
       throw new ApiError('VALIDATION_ERROR', 'assumptions must be an object or null');
+    const bypassDataIssues = b['bypassDataIssues'] !== false;
 
     const [ruleSetRow] = await this.db.query<{
       snapshot: RuleSet | null;
@@ -80,6 +82,7 @@ export class DrawRunController {
         scope,
         assumptions: (assumptionsRaw as never) ?? null,
         requestedBy: actor.userId,
+        bypassDataIssues,
       }),
     );
     await this.jobs.enqueueDrawRun(created.drawRunId);
@@ -130,13 +133,20 @@ export class DrawRunController {
     const categories = await this.db.query<{
       category_id: string;
       category_key: string;
+      gender: string;
       readiness: string;
       blocked_reasons: unknown;
       selected_strategy: string | null;
     }>(
-      `select rc.category_id, c.category_key, rc.readiness, rc.blocked_reasons, rc.selected_strategy
+      `select rc.category_id, c.category_key, c.gender, rc.readiness, rc.blocked_reasons, rc.selected_strategy
        from draw_run_category rc join category c on c.id = rc.category_id where rc.draw_run_id = $1 order by c.category_key`,
       [id],
+    );
+    categories.sort((a, b) =>
+      compareCategoriesByWeightClass(
+        { categoryKey: a.category_key, gender: a.gender },
+        { categoryKey: b.category_key, gender: b.gender },
+      ),
     );
     const candidates = await this.db.query<{
       category_id: string;
@@ -151,7 +161,7 @@ export class DrawRunController {
       `select category_id, strategy, rank, selected, tier0_violations, tier1_cost_fp, tier2_cost_fp, metrics from pool_candidate where draw_run_id = $1 order by category_id, rank`,
       [id],
     );
-    return categories.map((c) => ({
+    return categories.map(({ gender: _gender, ...c }) => ({
       ...c,
       candidates: candidates.filter((cand) => cand.category_id === c.category_id),
     }));

@@ -54,7 +54,7 @@ describe('regression fixture: 2026 dirty-data cases', () => {
     result = runIntake({
       sourceName: 'dirty-cases.csv',
       bytes: readFileSync(root('fixtures/intake/dirty-cases.csv')),
-      ruleSet: read('fixtures/rulesets/piala-gubernur-2026.provisional.json'),
+      ruleSet: read('fixtures/rulesets/class_under.json'),
     });
   });
 

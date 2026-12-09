@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  id="Definitions_DrawPoolBracket"
+  targetNamespace="urn:bagantkd:draw-pool-bracket">
+  <bpmn:process id="DrawPoolBracket" name="Create pools and brackets" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_DrawPoolBracket">
+      <bpmn:lane id="Lane_Operator" name="Operator / tournament data">
+        <bpmn:flowNodeRef>Start_PreparedInput</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_PrepareInput</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Blocked</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Result</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Engine" name="Draw engine">
+        <bpmn:flowNodeRef>Task_NormalizeValidate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_InputValid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RecordInputBlock</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_BuildCategories</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_CategoryReady</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RecordCategoryBlock</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_DrawFormat</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_ResolvePoolPolicy</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_PolicyUsable</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_BuildPoolCandidates</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_PoolFeasible</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RecordPoolBlock</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_SingletonPolicy</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RecordSingletonBlock</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_SelectPools</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_FormSinglePool</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_BuildBracket</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_PlaceSeedsByes</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_PlaceUnseeded</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_BuildMatches</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_CheckAndExplain</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_DrawSafe</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RecordUnsafe</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="Start_PreparedInput" name="Snapshot, rules, seed ready" />
+    <bpmn:task id="Task_PrepareInput" name="Provide draw scope and limits" />
+    <bpmn:task id="Task_NormalizeValidate" name="Normalize and validate entries and rules" />
+    <bpmn:exclusiveGateway id="Gateway_InputValid" name="Input valid?" />
+    <bpmn:task id="Task_RecordInputBlock" name="Return input issues and stop" />
+    <bpmn:task id="Task_BuildCategories" name="Gate eligibility and build categories" />
+    <bpmn:exclusiveGateway id="Gateway_CategoryReady" name="Category ready?" />
+    <bpmn:task id="Task_RecordCategoryBlock" name="Return withheld entries and reasons" />
+    <bpmn:exclusiveGateway id="Gateway_DrawFormat" name="Draw format?" />
+    <bpmn:task id="Task_ResolvePoolPolicy" name="Resolve age-specific pool policy" />
+    <bpmn:exclusiveGateway id="Gateway_PolicyUsable" name="Policy supported and within limits?" />
+    <bpmn:task id="Task_BuildPoolCandidates" name="Build, refine, score, and rank five pool candidates" />
+    <bpmn:exclusiveGateway id="Gateway_PoolFeasible" name="Zero hard violations?" />
+    <bpmn:task id="Task_RecordPoolBlock" name="Return pool infeasibility or resource-limit reason" />
+    <bpmn:exclusiveGateway id="Gateway_SingletonPolicy" name="Singleton policy permits result?" />
+    <bpmn:task id="Task_RecordSingletonBlock" name="Block category for singleton policy" />
+    <bpmn:task id="Task_SelectPools" name="Select highest-ranked candidate and canonicalize pools" />
+    <bpmn:task id="Task_FormSinglePool" name="Use all category entries as one pool" />
+    <bpmn:task id="Task_BuildBracket" name="Create power-of-two bracket per pool" />
+    <bpmn:task id="Task_PlaceSeedsByes" name="Place manual seeds and assign byes" />
+    <bpmn:task id="Task_PlaceUnseeded" name="Place unseeded entries using labeled seeded PRNG and policy search" />
+    <bpmn:task id="Task_BuildMatches" name="Create round matches and feeder links" />
+    <bpmn:task id="Task_CheckAndExplain" name="Check invariants and generate explanations" />
+    <bpmn:exclusiveGateway id="Gateway_DrawSafe" name="All checks pass?" />
+    <bpmn:task id="Task_RecordUnsafe" name="Return unsafe reasons without partial draw" />
+    <bpmn:endEvent id="End_Blocked" name="Blocked or unsafe result" />
+    <bpmn:endEvent id="End_Result" name="Auditable pools and brackets returned" />
+
+    <bpmn:sequenceFlow id="Flow_01" sourceRef="Start_PreparedInput" targetRef="Task_PrepareInput" />
+    <bpmn:sequenceFlow id="Flow_02" sourceRef="Task_PrepareInput" targetRef="Task_NormalizeValidate" />
+    <bpmn:sequenceFlow id="Flow_03" sourceRef="Task_NormalizeValidate" targetRef="Gateway_InputValid" />
+    <bpmn:sequenceFlow id="Flow_04_Invalid" name="No" sourceRef="Gateway_InputValid" targetRef="Task_RecordInputBlock" />
+    <bpmn:sequenceFlow id="Flow_05" sourceRef="Task_RecordInputBlock" targetRef="End_Blocked" />
+    <bpmn:sequenceFlow id="Flow_06_Valid" name="Yes" sourceRef="Gateway_InputValid" targetRef="Task_BuildCategories" />
+    <bpmn:sequenceFlow id="Flow_07" sourceRef="Task_BuildCategories" targetRef="Gateway_CategoryReady" />
+    <bpmn:sequenceFlow id="Flow_08_NotReady" name="No" sourceRef="Gateway_CategoryReady" targetRef="Task_RecordCategoryBlock" />
+    <bpmn:sequenceFlow id="Flow_09" sourceRef="Task_RecordCategoryBlock" targetRef="End_Blocked" />
+    <bpmn:sequenceFlow id="Flow_10_Ready" name="Yes" sourceRef="Gateway_CategoryReady" targetRef="Gateway_DrawFormat" />
+    <bpmn:sequenceFlow id="Flow_11_Pooled" name="Pooled single-elimination" sourceRef="Gateway_DrawFormat" targetRef="Task_ResolvePoolPolicy" />
+    <bpmn:sequenceFlow id="Flow_12_Single" name="Single-elimination" sourceRef="Gateway_DrawFormat" targetRef="Task_FormSinglePool" />
+    <bpmn:sequenceFlow id="Flow_13_Unsupported" name="Unsupported format" sourceRef="Gateway_DrawFormat" targetRef="Task_RecordPoolBlock" />
+    <bpmn:sequenceFlow id="Flow_14" sourceRef="Task_ResolvePoolPolicy" targetRef="Gateway_PolicyUsable" />
+    <bpmn:sequenceFlow id="Flow_15_PolicyNo" name="No" sourceRef="Gateway_PolicyUsable" targetRef="Task_RecordPoolBlock" />
+    <bpmn:sequenceFlow id="Flow_16_PolicyYes" name="Yes" sourceRef="Gateway_PolicyUsable" targetRef="Task_BuildPoolCandidates" />
+    <bpmn:sequenceFlow id="Flow_17" sourceRef="Task_BuildPoolCandidates" targetRef="Gateway_PoolFeasible" />
+    <bpmn:sequenceFlow id="Flow_18_Infeasible" name="No" sourceRef="Gateway_PoolFeasible" targetRef="Task_RecordPoolBlock" />
+    <bpmn:sequenceFlow id="Flow_19" sourceRef="Task_RecordPoolBlock" targetRef="End_Blocked" />
+    <bpmn:sequenceFlow id="Flow_20_Feasible" name="Yes" sourceRef="Gateway_PoolFeasible" targetRef="Gateway_SingletonPolicy" />
+    <bpmn:sequenceFlow id="Flow_21_SingletonNo" name="Block category" sourceRef="Gateway_SingletonPolicy" targetRef="Task_RecordSingletonBlock" />
+    <bpmn:sequenceFlow id="Flow_22" sourceRef="Task_RecordSingletonBlock" targetRef="End_Blocked" />
+    <bpmn:sequenceFlow id="Flow_23_SingletonYes" name="Proceed" sourceRef="Gateway_SingletonPolicy" targetRef="Task_SelectPools" />
+    <bpmn:sequenceFlow id="Flow_24" sourceRef="Task_SelectPools" targetRef="Task_BuildBracket" />
+    <bpmn:sequenceFlow id="Flow_25" sourceRef="Task_FormSinglePool" targetRef="Task_BuildBracket" />
+    <bpmn:sequenceFlow id="Flow_26" sourceRef="Task_BuildBracket" targetRef="Task_PlaceSeedsByes" />
+    <bpmn:sequenceFlow id="Flow_27" sourceRef="Task_PlaceSeedsByes" targetRef="Task_PlaceUnseeded" />
+    <bpmn:sequenceFlow id="Flow_28" sourceRef="Task_PlaceUnseeded" targetRef="Task_BuildMatches" />
+    <bpmn:sequenceFlow id="Flow_29" sourceRef="Task_BuildMatches" targetRef="Task_CheckAndExplain" />
+    <bpmn:sequenceFlow id="Flow_30" sourceRef="Task_CheckAndExplain" targetRef="Gateway_DrawSafe" />
+    <bpmn:sequenceFlow id="Flow_31_Unsafe" name="No" sourceRef="Gateway_DrawSafe" targetRef="Task_RecordUnsafe" />
+    <bpmn:sequenceFlow id="Flow_32" sourceRef="Task_RecordUnsafe" targetRef="End_Blocked" />
+    <bpmn:sequenceFlow id="Flow_33_Safe" name="Yes" sourceRef="Gateway_DrawSafe" targetRef="End_Result" />
+  </bpmn:process>
+</bpmn:definitions>

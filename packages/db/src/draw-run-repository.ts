@@ -36,6 +36,7 @@ export interface CreateDrawRunArgs {
   readonly scope: readonly string[];
   readonly assumptions: SimulationAssumptions | null;
   readonly requestedBy: string;
+  readonly bypassDataIssues?: boolean;
 }
 
 /**
@@ -60,6 +61,7 @@ export async function createDrawRun(
     );
   }
   const purpose = args.kind === 'CANDIDATE' ? ('CANDIDATE' as const) : ('SIMULATION' as const);
+  const bypassDataIssues = args.bypassDataIssues === true;
   const inputFp = computeInputFingerprint({
     engineVersion: ENGINE_VERSION,
     purpose,
@@ -68,6 +70,7 @@ export async function createDrawRun(
     entries: args.intakeEntries,
     scope: args.scope,
     assumptions: args.assumptions,
+    ...(bypassDataIssues ? { bypassDataIssues: true } : {}),
   });
   const row = one(
     await tx.query<{ id: string }>(
@@ -83,7 +86,10 @@ export async function createDrawRun(
         JSON.stringify(args.ruleSetSnapshot),
         args.ruleSetFingerprint,
         inputFp,
-        JSON.stringify({ limits: DEFAULT_ENGINE_LIMITS }),
+        JSON.stringify({
+          limits: DEFAULT_ENGINE_LIMITS,
+          ...(bypassDataIssues ? { bypassDataIssues: true } : {}),
+        }),
         args.assumptions === null ? null : JSON.stringify(args.assumptions),
         JSON.stringify(args.scope),
         args.requestedBy,
@@ -106,6 +112,7 @@ interface DrawRunRow {
   readonly engine_version: string;
   readonly rules_snapshot: RuleSet;
   readonly scope: string[];
+  readonly params: { readonly bypassDataIssues?: boolean } | null;
   readonly assumptions: SimulationAssumptions | null;
   readonly requested_by: string;
   readonly status: string;
@@ -348,6 +355,7 @@ export async function executeDrawRun(db: Db, drawRunId: string): Promise<Execute
   const engineEntries = snap?.content.entries ?? [];
 
   const purpose = claimed.kind === 'CANDIDATE' ? ('CANDIDATE' as const) : ('SIMULATION' as const);
+  const bypassDataIssues = claimed.params?.bypassDataIssues === true;
   const run = (seed: string) =>
     runDraw({
       engineVersion: claimed.engine_version,
@@ -357,6 +365,7 @@ export async function executeDrawRun(db: Db, drawRunId: string): Promise<Execute
       entries: engineEntries,
       scope: claimed.scope,
       assumptions: claimed.assumptions,
+      ...(bypassDataIssues ? { bypassDataIssues: true } : {}),
     });
 
   const started = Date.now();

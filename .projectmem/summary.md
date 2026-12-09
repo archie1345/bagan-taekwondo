@@ -6,6 +6,12 @@ _Last updated: 2026-12-09_
 Deterministic, auditable, explainable draw system for Taekwondo tournaments (prestasi and semi-prestasi, Kyorugi and Poomsae): intake, validation, pooling, brackets, byes, seeds, contingent separation, explainability, a review/editing web UI, and PDF/XLSX export.
 
 ## Recent issues
+- [OPEN] #0005 Updated web API URL to follow browser hostname and exposed local API on all interfaces; added WSL origin to dev CORS allowlist [apps/web/lib/api.ts] (open)
+- [OPEN] #0003 Browser draw actions fail when crypto.randomUUID is unavailable over WSL HTTP [apps/web/lib/api.ts] (open)
+- [DONE] #0004 Browser draw actions fail when crypto.randomUUID is unavailable over WSL HTTP [apps/web/lib/api.ts] -> Shared idempotency key helper falls back when crypto.randomUUID is unavailable [apps/web/lib/api.ts] (fixed)
+- [DONE] #0002 Local web app refuses localhost connections [apps/web] -> Local browser API fetch now follows web hostname; API binds WSL interfaces and allows WSL web origin. Verified HTTP response and CORS preflight. [apps/api/src/main.ts] (fixed)
+  - Partial attempt: Checked local listeners and HTTP responses; Next.js web app responds 200 on port 3001, API listens on 3000, PostgreSQL is healthy. [scripts/dev.mjs]
+  - Partial attempt: Confirmed Next.js listens on all interfaces and returns HTTP 200 on loopback and workspace IP; browser-side localhost still needs workspace port forwarding. [scripts/dev.mjs]
 - [DONE] #0001 The Node dev launcher reports exit null when a setup command cannot spawn, hiding the operating system error. [scripts/dev.mjs:68] -> sh scripts/test-dev-setup.sh passes with a missing Docker executable and with a simulated build failure. It checks the diagnostic, exit status, and that migrations stop. (fixed)
   - Partial attempt: Setup commands now print the spawn error, signal, or exit status. The PowerShell launcher propagates the shared setup result; verification is pending.
 - [DONE] #legacy_f22a Legacy issue: fix(bracket): revert half-pixel line snapping, it broke the row join -> fix(bracket): revert half-pixel line snapping, it broke the row join (fixed)
@@ -15,9 +21,7 @@ Deterministic, auditable, explainable draw system for Taekwondo tournaments (pre
 - [DONE] #legacy_be4d Legacy issue: fix(test): update stale fingerprint invariant for the global numbering change -> fix(test): update stale fingerprint invariant for the global numbering change (fixed)
 - [DONE] #legacy_bb6b Legacy issue: fix(bracket): leaf elbow targets the real "No." pill again, not a recomputed midpoint -> fix(bracket): leaf elbow targets the real "No." pill again, not a recomputed midpoint (fixed)
 - [DONE] #legacy_af4e Legacy issue: fix(export): an arena/day document lists categories in the web's own order, not the schedule's -> fix(export): an arena/day document lists categories in the web's own order, not the schedule's (fixed)
-- [DONE] #legacy_a6f2 Legacy issue: fix(bracket): draw the name-row underline on canvas, matching the elbow lines exactly -> fix(bracket): draw the name-row underline on canvas, matching the elbow lines exactly (fixed)
-- [DONE] #legacy_96c4 Legacy issue: fix(bracket): fix the x-coordinate a bye row reports, which collapsed its parent's elbow -> fix(bracket): fix the x-coordinate a bye row reports, which collapsed its parent's elbow (fixed)
-- ...and 6 older fixed issues not shown (`pjm search`, or `get_issue(issue_id)` via MCP)
+- ...and 8 older fixed issues not shown (`pjm search`, or `get_issue(issue_id)` via MCP)
 
 ## Decisions
 - Both local launchers use scripts/dev.mjs for setup. The Windows wrapper retains its three service windows; --setup-only runs provisioning independently.
@@ -48,7 +52,7 @@ Deterministic, auditable, explainable draw system for Taekwondo tournaments (pre
 - `packages/export/src/semi-prestasi.test.ts`
 - `scripts/dev.mjs`
 - `scripts/test-dev-setup.sh`
-- `fixtures/rulesets/piala-gubernur-2026.provisional.json`
+- `fixtures/rulesets/class_under.json`
 
 ## Open questions
 - None logged yet.

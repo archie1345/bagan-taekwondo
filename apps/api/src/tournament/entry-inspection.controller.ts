@@ -1,13 +1,24 @@
-import type { Db } from '@bagantkd/db';
+import {
+  correctEntryAndResnapshot,
+  createDrawRun,
+  loadEffectiveAthletes,
+  type Db,
+} from '@bagantkd/db';
 import { DISCIPLINES, ELIGIBILITY_STATUSES, ENTRY_FORMATS, GENDERS } from '@bagantkd/domain';
+import { ENGINE_VERSION, runDraw } from '@bagantkd/draw-engine';
 import { formatOperatorCategoryTitle } from '@bagantkd/export';
+import { parseWeightClass } from '@bagantkd/intake';
 import type { RuleSet } from '@bagantkd/rules';
+import { categoryKeyDims, DomainError, parseDrawSeed } from '@bagantkd/shared';
 import { Body, Controller, Get, Inject, Param, Patch, Query, UseGuards } from '@nestjs/common';
 
+import type { Actor } from '../auth/actor';
 import { ActorGuard } from '../auth/actor.guard';
+import { CurrentActor } from '../auth/current-actor.decorator';
 import { TournamentScope } from '../auth/tournament-scope.decorator';
 import { DB } from '../db/db.module';
 import { ApiError } from '../errors/api-error';
+import { JobQueue, JOB_QUEUE } from '../jobs/job-queue.module';
 import { body, numOrNull, oneOf, strOrNull } from '../validation';
 
 const DEFAULT_LIMIT = 50;
@@ -113,11 +124,33 @@ function intParam(
  * Never selects `athlete.nik_*`, and never selects `validation_issue.raw_value`/`suggestion`/`params`
  * either (a NIK-format issue's raw value IS the NIK) — only code, severity, status and field.
  */
+function seedForSlot(tournamentKey: string, dayNumber: number, arenaCode: string): string {
+  const FNV_OFFSET = 14695981039346656037n;
+  const FNV_PRIME = 1099511628211n;
+  const MASK64 = (1n << 64n) - 1n;
+  const input = `${tournamentKey}|D${dayNumber}|${arenaCode}`;
+  let hash = FNV_OFFSET;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= BigInt(input.charCodeAt(i));
+    hash = (hash * FNV_PRIME) & MASK64;
+  }
+  return hash.toString();
+}
+
+function matchesSlotWeightOrFormat(dims: ReadonlyMap<string, string>, rawCell: string): boolean {
+  if (dims.get('WEIGHT_CLASS') === rawCell || dims.get('FORMAT') === rawCell) return true;
+  const parsed = parseWeightClass(rawCell);
+  return parsed.kind === 'CANONICAL' && dims.get('WEIGHT_CLASS') === parsed.code;
+}
+
 @Controller('tournaments/:id')
 @UseGuards(ActorGuard)
 @TournamentScope('tournament', 'id')
 export class EntryInspectionController {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(JOB_QUEUE) private readonly jobs: JobQueue,
+  ) {}
 
   @Get('entries')
   async entries(
@@ -147,7 +180,9 @@ export class EntryInspectionController {
     if (q) {
       const p = bind(escapeLike(q));
       where.push(
-        `(e.external_ref ilike ${p} or exists (select 1 from entry_member em join athlete a on a.id = em.athlete_id where em.entry_id = e.id and a.full_name ilike ${p}))`,
+        `(e.external_ref ilike ${p}
+          or exists (select 1 from entry_member em join athlete a on a.id = em.athlete_id where em.entry_id = e.id and a.full_name ilike ${p})
+          or exists (select 1 from entry_member em join measurement_correction mc on mc.athlete_id = em.athlete_id where em.entry_id = e.id and mc.field = 'FULL_NAME' and mc.corrected_value ilike ${p}))`,
       );
     }
     if (contingent) where.push(`c.name ilike ${bind(escapeLike(contingent))}`);
@@ -198,30 +233,38 @@ export class EntryInspectionController {
     // committee wrote in the SPS -- the human wording (e.g. "Geup 9 (kuning)", the color the team
     // actually needs on the mat) only lives in `rule_belt.label`, already persisted from the rule
     // set's own belt vocabulary. Never re-derive it from the code string.
-    const members = ids.length
-      ? await this.db.query<{
-          entry_id: string;
-          position: number;
-          full_name: string | null;
-          gender: string | null;
-          belt: string | null;
-          belt_label: string | null;
-          height_mm: number | null;
-          weight_g: number | null;
-          birth_date: string | null;
-        }>(
-          `select em.entry_id, em.position, a.full_name, a.gender, a.registered_belt_code as belt,
-                  rb.label as belt_label,
-                  a.registered_height_mm as height_mm, a.registered_weight_g as weight_g,
-                  to_char(a.birth_date, 'YYYY-MM-DD') as birth_date
-           from entry_member em
-           join athlete a on a.id = em.athlete_id
-           left join rule_belt rb on rb.code = a.registered_belt_code
-             and rb.rule_set_id = (select id from rule_set where tournament_id = $2 and status = 'ACTIVE' limit 1)
-           where em.entry_id = any($1::uuid[]) order by em.entry_id, em.position`,
-          [ids, tournamentId],
+    const memberLinks = ids.length
+      ? await this.db.query<{ entry_id: string; position: number; athlete_id: string }>(
+          `select entry_id, position, athlete_id from entry_member
+           where entry_id = any($1::uuid[]) order by entry_id, position`,
+          [ids],
         )
       : [];
+    const athleteIds = [...new Set(memberLinks.map((m) => m.athlete_id))];
+    const effectiveAthletes = await loadEffectiveAthletes(this.db, athleteIds);
+    const belts = ids.length
+      ? await this.db.query<{ code: string; label: string }>(
+          `select code, label from rule_belt
+           where rule_set_id = (select id from rule_set where tournament_id = $1 and status = 'ACTIVE' limit 1)`,
+          [tournamentId],
+        )
+      : [];
+    const beltLabelByCode = new Map(belts.map((b) => [b.code, b.label]));
+    const members = memberLinks.map((m) => {
+      const a = effectiveAthletes.get(m.athlete_id);
+      const belt = a?.beltCode ?? null;
+      return {
+        entry_id: m.entry_id,
+        position: m.position,
+        full_name: a?.fullName ?? null,
+        gender: a?.gender ?? null,
+        belt,
+        belt_label: belt ? (beltLabelByCode.get(belt) ?? null) : null,
+        height_mm: a?.heightMm ?? null,
+        weight_g: a?.weightG ?? null,
+        birth_date: a?.birthDate ?? null,
+      };
+    });
     const issues = ids.length
       ? await this.db.query<{
           entry_id: string;
@@ -380,26 +423,14 @@ export class EntryInspectionController {
     @Param('id') tournamentId: string,
     @Param('entryId') entryId: string,
     @Body() raw: unknown,
-  ): Promise<{ readonly ok: true }> {
+    @CurrentActor() actor: Actor,
+  ): Promise<{
+    readonly ok: true;
+    readonly remixed: boolean;
+    readonly remixedDrawRunId: string | null;
+  }> {
     if (!UUID.test(entryId)) throw new ApiError('VALIDATION_ERROR', 'entryId must be a UUID');
     const b = body(raw);
-
-    const [entry] = await this.db.query<{ format: string }>(
-      `select declared_format as format from entry where id = $1 and tournament_id = $2`,
-      [entryId, tournamentId],
-    );
-    if (!entry) throw new ApiError('VALIDATION_ERROR', 'entry not found');
-    if (entry.format !== 'INDIVIDUAL')
-      throw new ApiError(
-        'VALIDATION_ERROR',
-        'only an INDIVIDUAL entry can be corrected here (a Pair/Team entry has multiple athletes)',
-      );
-
-    const [member] = await this.db.query<{ athlete_id: string }>(
-      `select athlete_id from entry_member where entry_id = $1 order by position limit 1`,
-      [entryId],
-    );
-    if (!member) throw new ApiError('VALIDATION_ERROR', 'entry has no athlete to correct');
 
     const fullName = strOrNull(b, 'fullName');
     const gender = b['gender'] === undefined || b['gender'] === null ? null : oneOf(b, 'gender', GENDERS);
@@ -411,41 +442,158 @@ export class EntryInspectionController {
     const declaredClass = strOrNull(b, 'declaredClass');
     const contingentName = strOrNull(b, 'contingent');
 
-    await this.db.transaction(async (tx) => {
-      await tx.query(
-        `update athlete set
-           full_name = coalesce($1, full_name),
-           gender = coalesce($2, gender),
-           birth_date = coalesce($3::date, birth_date),
-           registered_height_mm = coalesce($4, registered_height_mm),
-           registered_weight_g = coalesce($5, registered_weight_g),
-           registered_belt_code = coalesce($6, registered_belt_code)
-         where id = $7`,
-        [fullName, gender, birthDate, heightMm, weightG, beltCode, member.athlete_id],
-      );
-      if (declaredAgeDivision !== null || declaredClass !== null) {
-        await tx.query(
-          `update entry set
-             declared_age_division = coalesce($1, declared_age_division),
-             declared_class = coalesce($2, declared_class)
-           where id = $3`,
-          [declaredAgeDivision, declaredClass, entryId],
-        );
-      }
-      if (contingentName !== null) {
-        // Re-points THIS entry to the (existing or newly created) contingent of that name --
-        // never renames the entry's current contingent row, so other entries under it are
-        // untouched. Reuses an existing row when the name already exists (contingent_name_uq).
-        const [c] = await tx.query<{ id: string }>(
-          `insert into contingent (tournament_id, name) values ($1, $2)
-           on conflict (tournament_id, name) do update set name = excluded.name
-           returning id`,
-          [tournamentId, contingentName],
-        );
-        await tx.query(`update entry set contingent_id = $1 where id = $2`, [c?.id, entryId]);
-      }
-    });
+    const remixedDrawRunIds: string[] = [];
 
-    return { ok: true };
+    try {
+      await this.db.transaction(async (tx) => {
+        const res = await correctEntryAndResnapshot(tx, {
+          tournamentId,
+          entryId,
+          actorId: actor.userId,
+          patch: {
+            fullName,
+            gender,
+            birthDate,
+            heightMm,
+            weightG,
+            beltCode,
+            contingent: contingentName,
+            declaredAgeDivision,
+            declaredClass,
+          },
+        });
+
+        if (!res.changed || !res.snapshotId || !res.ruleSetId || !res.ruleSet || !res.ruleSetFingerprint) {
+          return;
+        }
+
+        // Automatically remix any previously requested CANDIDATE draw runs (one per distinct seed,
+        // ordered so the most recently requested run is recreated last and stays `latestRevision`).
+        const prevRuns = await tx.query<{
+          id: string;
+          seed: string;
+          scope: string[];
+          requested_at: string;
+        }>(
+          `select distinct on (seed) id, seed, scope, requested_at
+           from draw_run
+           where tournament_id = $1 and kind = 'CANDIDATE' and status not in ('FAILED', 'UNSAFE')
+           order by seed, requested_at desc`,
+          [tournamentId],
+        );
+        if (prevRuns.length === 0) return;
+
+        prevRuns.sort((a, bRun) => a.requested_at.localeCompare(bRun.requested_at));
+
+        const [tournamentRow] = await tx.query<{ code: string }>(
+          `select code from tournament where id = $1`,
+          [tournamentId],
+        );
+        const scheduleRows = await tx.query<{
+          day_number: number;
+          arena_code: string;
+          stream: string;
+          discipline: string;
+          gender: string;
+          age_division_code: string;
+          weight_class_or_format: string;
+        }>(
+          `select se.day_number, a.code as arena_code, se.stream, se.discipline, se.gender,
+                  se.age_division_code, se.weight_class_or_format
+           from schedule_entry se join arena a on a.id = se.arena_id
+           where se.tournament_id = $1`,
+          [tournamentId],
+        );
+
+        const slotBySeed = new Map<string, (typeof scheduleRows)[number][]>();
+        const bySlotKey = new Map<string, (typeof scheduleRows)[number][]>();
+        for (const sr of scheduleRows) {
+          const sk = `${sr.day_number}|${sr.arena_code}`;
+          bySlotKey.set(sk, [...(bySlotKey.get(sk) ?? []), sr]);
+        }
+        for (const [sk, rowsForSlot] of bySlotKey) {
+          const [dayStr, arenaCode] = sk.split('|');
+          const dayNum = Number(dayStr);
+          slotBySeed.set(seedForSlot(tournamentId, dayNum, arenaCode ?? ''), rowsForSlot);
+          if (tournamentRow?.code) {
+            slotBySeed.set(seedForSlot(tournamentRow.code, dayNum, arenaCode ?? ''), rowsForSlot);
+          }
+        }
+
+        const plan = runDraw({
+          engineVersion: ENGINE_VERSION,
+          purpose: 'SIMULATION',
+          seed: parseDrawSeed('1'),
+          ruleSet: res.ruleSet,
+          entries: res.snapshotEntries,
+          scope: [],
+          assumptions: null,
+          bypassDataIssues: true,
+        });
+        const readyCategories = plan.categories.filter((c) => c.readiness === 'READY');
+        const readyKeySet = new Set(readyCategories.map((c) => c.categoryKey));
+
+        for (const prev of prevRuns) {
+          let nextScope: string[];
+          if (prev.scope.length === 0) {
+            nextScope = [];
+          } else {
+            const slotRows = slotBySeed.get(prev.seed);
+            if (slotRows && slotRows.length > 0) {
+              nextScope = readyCategories
+                .filter((c) => {
+                  const dims = categoryKeyDims(c.categoryKey);
+                  return slotRows.some(
+                    (row) =>
+                      dims.get('DISCIPLINE') === row.discipline &&
+                      dims.get('STREAM') === row.stream &&
+                      dims.get('GENDER') === row.gender &&
+                      dims.get('AGE_DIVISION') === row.age_division_code &&
+                      matchesSlotWeightOrFormat(dims, row.weight_class_or_format),
+                  );
+                })
+                .map((c) => c.categoryKey);
+            } else {
+              nextScope = prev.scope.filter((k) => readyKeySet.has(k));
+            }
+            if (nextScope.length === 0) continue;
+          }
+
+          const created = await createDrawRun(tx, {
+            tournamentId,
+            ruleSetId: res.ruleSetId,
+            ruleSetSnapshot: res.ruleSet,
+            ruleSetFingerprint: res.ruleSetFingerprint,
+            intakeSnapshotId: res.snapshotId,
+            intakeEntries: res.snapshotEntries,
+            kind: 'CANDIDATE',
+            seed: prev.seed,
+            scope: nextScope,
+            assumptions: null,
+            requestedBy: actor.userId,
+            bypassDataIssues: true,
+          });
+          remixedDrawRunIds.push(created.drawRunId);
+        }
+      });
+    } catch (e) {
+      if (e instanceof DomainError) {
+        if (e.code === 'ENTRY_NOT_FOUND') throw new ApiError('VALIDATION_ERROR', 'entry not found');
+        if (e.code === 'ENTRY_FORMAT_NOT_EDITABLE') throw new ApiError('VALIDATION_ERROR', e.message);
+        if (e.code === 'ENTRY_MEMBER_MISSING')
+          throw new ApiError('VALIDATION_ERROR', 'entry has no athlete to correct');
+      }
+      throw e;
+    }
+
+    for (const id of remixedDrawRunIds) {
+      await this.jobs.enqueueDrawRun(id);
+    }
+
+    return {
+      ok: true,
+      remixed: remixedDrawRunIds.length > 0,
+      remixedDrawRunId: remixedDrawRunIds[remixedDrawRunIds.length - 1] ?? null,
+    };
   }
 }

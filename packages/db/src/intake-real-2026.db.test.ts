@@ -30,7 +30,7 @@ for (const backend of testBackends()) {
 
     it('persists 3,154 rows → 3,121 athletes → 3,115 entries → 28 groups with a verified snapshot', async () => {
       const ruleSet = JSON.parse(
-        readFileSync(root('fixtures/rulesets/piala-gubernur-2026.provisional.json'), 'utf-8'),
+        readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8'),
       ) as RuleSet;
       const result = runIntake({ sourceName: 'REAL_2026', bytes: readFileSync(datasetPath), ruleSet });
       const t = await newTournament(db);

@@ -29,6 +29,7 @@ import {
 import { appendAuditEvent, isAuditChainRace, tournamentChainKey } from './audit-repository.js';
 import type { Db } from './db.js';
 import type { SqlExecutor } from './intake-repository.js';
+import { loadEffectiveAthletes } from './live-correction-repository.js';
 
 /**
  * Every expected backend failure has a stable code (Phase 4 hardening §3). Thrown only for
@@ -511,42 +512,45 @@ async function snapshotPools(tx: SqlExecutor, poolIds: readonly string[]): Promi
   return out;
 }
 
-/** Same values the draw used: registered data of the entry's first member, contingent by name. */
+/** Same values the draw used: effective data of the entry's first member, contingent by name. */
 async function loadPoolEntries(
   tx: SqlExecutor,
   entryIds: readonly string[],
   beltRank: ReadonlyMap<string, number>,
 ): Promise<Map<string, PoolEntry>> {
+  if (entryIds.length === 0) return new Map();
   const rows = await tx.query<{
     id: string;
     contingent: string;
-    weight_g: number | null;
-    height_mm: number | null;
-    belt_code: string | null;
+    athlete_id: string | null;
   }>(
-    `select e.id, con.name as contingent, a.registered_weight_g as weight_g,
-            a.registered_height_mm as height_mm, a.registered_belt_code as belt_code
+    `select e.id, con.name as contingent, a.athlete_id
      from entry e
      join contingent con on con.id = e.contingent_id
      left join lateral (
-       select at.registered_weight_g, at.registered_height_mm, at.registered_belt_code
-       from entry_member em join athlete at on at.id = em.athlete_id
+       select em.athlete_id
+       from entry_member em
        where em.entry_id = e.id order by em.position limit 1
      ) a on true
      where e.id = any($1::uuid[])`,
     [entryIds],
   );
+  const athleteIds = [...new Set(rows.map((r) => r.athlete_id).filter((id): id is string => !!id))];
+  const athletes = await loadEffectiveAthletes(tx, athleteIds);
   return new Map(
-    rows.map((r) => [
-      r.id,
-      {
-        id: r.id,
-        weightG: r.weight_g,
-        heightMm: r.height_mm,
-        beltRank: r.belt_code ? (beltRank.get(r.belt_code) ?? null) : null,
-        contingent: r.contingent,
-      },
-    ]),
+    rows.map((r) => {
+      const a = r.athlete_id ? athletes.get(r.athlete_id) : undefined;
+      return [
+        r.id,
+        {
+          id: r.id,
+          weightG: a?.weightG ?? null,
+          heightMm: a?.heightMm ?? null,
+          beltRank: a?.beltCode ? (beltRank.get(a.beltCode) ?? null) : null,
+          contingent: r.contingent,
+        },
+      ];
+    }),
   );
 }
 

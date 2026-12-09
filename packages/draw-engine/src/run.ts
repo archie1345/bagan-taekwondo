@@ -94,6 +94,7 @@ export function computeInputFingerprint(input: EngineInput): Fingerprint {
     entries: sortedBy(input.entries, (a, b) => compareStrings(a.entryId, b.entryId)),
     scope: sortedBy([...input.scope], compareStrings),
     assumptions: input.assumptions,
+    ...(input.bypassDataIssues ? { bypassDataIssues: true } : {}),
   });
 }
 
@@ -188,13 +189,28 @@ function drawChecked(input: EngineInput): EngineOutput {
   let categories: CategoryResult[] = [];
   let metrics: Record<string, number> = { entries: input.entries.length };
   const drawMetrics: Record<string, number> = {};
+  const bypass = input.bypassDataIssues === true;
   if (assessment.ruleSet !== null && assessment.allowed && input.entries.length <= limits.maxEntries) {
     const rs = withAssumptions(assessment.ruleSet, input.purpose === 'SIMULATION' ? input.assumptions : null);
     const normalized = normalizeEntries(input.entries);
-    const problems = validateEntries(normalized.entries, rs);
+    const problems = validateEntries(normalized.entries, rs, { bypassDataIssues: bypass });
     const gate = gateEligibility(normalized.entries, problems);
     const eligibleIds = new Set(gate.eligible.map((e) => e.entryId));
     const built = buildCategories(normalized.entries, eligibleIds, rs, input.scope);
+
+    if (bypass) {
+      for (const e of gate.eligible) {
+        if (e.members.some((m) => m.heightMm === null)) {
+          drawFindings.push({ level: 'WARNING', code: 'HEIGHT_MISSING_BYPASSED', subject: e.entryId, params: {} });
+        }
+        if (e.members.some((m) => m.weightG === null)) {
+          drawFindings.push({ level: 'WARNING', code: 'WEIGHT_MISSING_BYPASSED', subject: e.entryId, params: {} });
+        }
+        if (e.members.some((m) => m.beltCode === null)) {
+          drawFindings.push({ level: 'WARNING', code: 'BELT_MISSING_BYPASSED', subject: e.entryId, params: {} });
+        }
+      }
+    }
 
     const unknownScope = input.scope.filter((k) => !built.categories.some((c) => c.categoryKey === k));
     for (const key of sortedBy([...new Set(unknownScope)], compareStrings)) {
@@ -219,7 +235,7 @@ function drawChecked(input: EngineInput): EngineOutput {
     const placeable: string[] = [];
     categories = built.categories.map((c) => {
       const blockedReasons: Reason[] = [];
-      if (c.withheldEntryIds.length > 0 && readiness.withheldEntries === 'BLOCK_CATEGORY') {
+      if (c.withheldEntryIds.length > 0 && !bypass && readiness.withheldEntries === 'BLOCK_CATEGORY') {
         blockedReasons.push({
           code: 'ENTRIES_WITHHELD',
           params: {
@@ -227,6 +243,13 @@ function drawChecked(input: EngineInput): EngineOutput {
             policy: readiness.withheldEntries,
             provenance: readiness.provenance.source,
           },
+        });
+      } else if (c.withheldEntryIds.length > 0 && bypass) {
+        drawFindings.push({
+          level: 'WARNING',
+          code: 'ENTRIES_WITHHELD',
+          subject: c.categoryKey,
+          params: { entries: c.withheldEntryIds.length },
         });
       }
       if (c.entryIds.length === 0) blockedReasons.push({ code: 'NO_ELIGIBLE_ENTRIES', params: {} });
@@ -239,7 +262,15 @@ function drawChecked(input: EngineInput): EngineOutput {
       // Stages 5–14 run only for a READY category; a blocked category places nothing.
       const draw =
         blockedReasons.length === 0 && template
-          ? drawCategory({ rs, category: c, template, entries: entryById, seed: input.seed, limits })
+          ? drawCategory({
+              rs,
+              category: c,
+              template,
+              entries: entryById,
+              seed: input.seed,
+              limits,
+              bypassDataIssues: bypass,
+            })
           : null;
       if (draw) {
         blockedReasons.push(...draw.blocked);
@@ -266,8 +297,22 @@ function drawChecked(input: EngineInput): EngineOutput {
       };
     });
     const blockedCategories = categories.filter((c) => c.readiness === 'BLOCKED').length;
-    if (blockedCategories > 0)
-      unsafe.push({ code: 'CATEGORY_BLOCKED', params: { categories: blockedCategories } });
+    if (blockedCategories > 0) {
+      if (bypass) {
+        for (const c of categories) {
+          if (c.readiness === 'BLOCKED') {
+            drawFindings.push({
+              level: 'WARNING',
+              code: 'CATEGORY_SKIPPED',
+              subject: c.categoryKey,
+              params: { reason: c.blockedReasons[0]?.code ?? 'BLOCKED' },
+            });
+          }
+        }
+      } else {
+        unsafe.push({ code: 'CATEGORY_BLOCKED', params: { categories: blockedCategories } });
+      }
+    }
 
     // Engine self-check before anything is returned as SAFE: INV-02/03 over every placement, and
     // every bracket's INV-04/08 violations found while drawing.

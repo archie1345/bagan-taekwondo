@@ -9,7 +9,7 @@ import { buildIntakeReport, renderIntakeReport } from './intake-report.js';
 
 const root = (p: string) => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
 const read = (p: string): unknown => JSON.parse(readFileSync(root(p), 'utf-8'));
-const ruleSet = read('fixtures/rulesets/piala-gubernur-2026.provisional.json') as RuleSet;
+const ruleSet = read('fixtures/rulesets/class_under.json') as RuleSet;
 
 describe('intake report (E8)', () => {
   const result = runIntake({

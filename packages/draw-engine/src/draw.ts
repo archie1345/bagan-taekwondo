@@ -44,8 +44,10 @@ export function drawCategory(args: {
   readonly entries: ReadonlyMap<string, EngineEntry>;
   readonly seed: DrawSeed;
   readonly limits: EngineLimits;
+  readonly bypassDataIssues?: boolean;
 }): CategoryDraw {
   const { rs, category, template, seed } = args;
+  const bypass = args.bypassDataIssues === true;
   const key = category.categoryKey;
   const out: CategoryDraw = {
     pools: [],
@@ -135,7 +137,9 @@ export function drawCategory(args: {
       });
       return out;
     }
-    resolved = resolvePolicy(rs, policy, members[0]?.ageDivisionCode ?? '');
+    resolved = resolvePolicy(rs, policy, members[0]?.ageDivisionCode ?? '', {
+      allowMissingMeasures: bypass,
+    });
     const built = buildCandidates(
       members.map(toPoolEntry),
       resolved,
@@ -162,13 +166,23 @@ export function drawCategory(args: {
     out.candidates.push(
       ...ranked.map((c, i) => candidateResult(c, i + 1, ranked, resolved as ResolvedPolicy)),
     );
-    if (!selected || selected.cost[0] > 0) {
+    const withinPoolMax =
+      selected !== null && selected.pools.every((pool) => pool.length <= (policy?.poolMax ?? Infinity));
+    if (!selected || (selected.cost[0] > 0 && !(bypass && withinPoolMax))) {
       out.blocked.push({ code: 'POOL_INFEASIBLE', params: { tier0Violations: selected?.cost[0] ?? -1 } });
       return out;
     }
+    if (selected.cost[0] > 0) {
+      out.findings.push({
+        level: 'WARNING',
+        code: 'POOL_HARD_TOLERANCE_BYPASSED',
+        subject: key,
+        params: { tier0Violations: selected.cost[0] },
+      });
+    }
     partition = selected.pools.map((p) => [...p]);
-    // ADR-0009 alternative policy: a singleton blocks the category until a person decides.
-    if (policy.singleton.policy === 'BLOCK_CATEGORY') {
+    // ADR-0009 alternative policy: a singleton blocks the category until a person decides (unless bypassed).
+    if (!bypass && policy.singleton.policy === 'BLOCK_CATEGORY') {
       const singletons = partition.filter((p) => p.length === 1);
       if (singletons.length > 0) {
         for (const p of singletons) {

@@ -1,4 +1,4 @@
-"""Generates fixtures/rulesets/piala-gubernur-2026.provisional.json.
+"""Generates fixtures/rulesets/class_under.json.
 
 Inputs: the Phase 0 evidence file (data/private/facts-2026.json, produced by
 tools/source-analysis/analyze.py) for the observed weight-class tables, plus the committee's
@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FACTS = ROOT / "data" / "private" / "facts-2026.json"
-OUT = ROOT / "fixtures" / "rulesets" / "piala-gubernur-2026.provisional.json"
+OUT = ROOT / "fixtures" / "rulesets" / "class_under.json"
 
 STREAM = {"KYORUGI PRESTASI": "PRESTASI", "KYORUGI SEMI PRESTASI": "SEMI_PRESTASI"}
 DIV = {

@@ -1,4 +1,5 @@
-import type { Db } from '@bagantkd/db';
+import { loadEffectiveAthletes, type Db } from '@bagantkd/db';
+import { parseWeightClass } from '@bagantkd/intake';
 import { compareCategoriesByWeightClass, resolveMatchNumbers } from '@bagantkd/shared';
 import { Controller, Get, Inject, Param, Query, UseGuards } from '@nestjs/common';
 
@@ -181,7 +182,10 @@ export class RevisionReadController {
             dims.get('GENDER') === row.gender &&
             dims.get('AGE_DIVISION') === row.age_division_code &&
             (dims.get('WEIGHT_CLASS') === row.weight_class_or_format ||
-              dims.get('FORMAT') === row.weight_class_or_format),
+              dims.get('FORMAT') === row.weight_class_or_format ||
+              (parseWeightClass(row.weight_class_or_format).kind === 'CANONICAL' &&
+                dims.get('WEIGHT_CLASS') ===
+                  (parseWeightClass(row.weight_class_or_format) as { code: string }).code)),
         );
       });
     }
@@ -559,20 +563,7 @@ export class RevisionReadController {
       [entryIds],
     );
     const athleteIds = [...new Set(members.map((m) => m.athlete_id))];
-    const athletes = athleteIds.length
-      ? await this.db.query<{
-          id: string;
-          full_name: string | null;
-          gender: string | null;
-          registered_weight_g: number | null;
-          registered_height_mm: number | null;
-          registered_belt_code: string | null;
-        }>(
-          `select id, full_name, gender, registered_weight_g, registered_height_mm, registered_belt_code from athlete where id = any($1::uuid[])`,
-          [athleteIds],
-        )
-      : [];
-    const athleteById = new Map(athletes.map((a) => [a.id, a]));
+    const athleteById = await loadEffectiveAthletes(this.db, athleteIds);
 
     return entries.map((e) => {
       const memberAthletes = members
@@ -580,12 +571,12 @@ export class RevisionReadController {
         .map((m) => athleteById.get(m.athlete_id))
         .filter((a): a is NonNullable<typeof a> => !!a)
         .map((a) => ({
-          fullName: a.full_name,
+          fullName: a.fullName,
           gender: a.gender,
-          weightG: a.registered_weight_g,
-          heightMm: a.registered_height_mm,
-          beltCode: a.registered_belt_code,
-          beltLabel: a.registered_belt_code ? (beltLabelByCode.get(a.registered_belt_code) ?? null) : null,
+          weightG: a.weightG,
+          heightMm: a.heightMm,
+          beltCode: a.beltCode,
+          beltLabel: a.beltCode ? (beltLabelByCode.get(a.beltCode) ?? null) : null,
         }));
       return {
         entryId: e.id,

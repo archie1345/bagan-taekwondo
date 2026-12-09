@@ -16,7 +16,7 @@ import { renderSummary } from './summary.js';
 const root = (p: string) => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
 const datasetPath = root('data/private/DATA_KOLEKTIF_FESTIVAL_PRESTASI - query_kolektif.csv');
 const available = existsSync(datasetPath);
-const rulesPath = root('fixtures/rulesets/piala-gubernur-2026.provisional.json');
+const rulesPath = root('fixtures/rulesets/class_under.json');
 
 describe.skipIf(!available)('REAL_2026 production readiness', { timeout: 300_000 }, () => {
   let report: SimulationReport;

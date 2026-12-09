@@ -17,7 +17,9 @@ export function reconstructEntries(
   rows: readonly NormalizedRow[],
   persons: readonly Person[],
   rs: RuleSet,
+  options?: { readonly treatDataIssuesAsWarning?: boolean },
 ): { entries: IntakeEntry[]; unresolvedRows: string[]; issues: IntakeIssue[] } {
+  const lenient = options?.treatDataIssuesAsWarning === true;
   const personOfRow = new Map<string, Person>();
   for (const p of persons) for (const r of p.rowRefs) personOfRow.set(r, p);
 
@@ -68,7 +70,7 @@ export function reconstructEntries(
         issues.push({
           code,
           component: null,
-          severity: 'ERROR',
+          severity: lenient ? 'WARNING' : 'ERROR',
           subject: { kind: 'ROW', ref: m.ref },
           field: 'class',
           raw: m.fields.classOrFormat.raw,
@@ -107,7 +109,7 @@ export function reconstructEntries(
       entryIssues.push({
         code,
         component: null,
-        severity: 'ERROR',
+        severity: lenient ? 'WARNING' : 'ERROR',
         subject: { kind: 'ENTRY', ref: d.ref },
         field: null,
         raw: null,
@@ -137,19 +139,24 @@ export function reconstructEntries(
         }
       }
     }
+    const canPlaceLenient =
+      lenient &&
+      category.key !== null &&
+      category.template !== null &&
+      first.stream !== null &&
+      first.discipline !== null &&
+      first.fields.division.value !== null;
     const eligibility = deriveEligibility({
       registration: 'REGISTERED',
-      openBlockingIssues: memberBlocking.size,
+      openBlockingIssues: canPlaceLenient ? 0 : memberBlocking.size,
       overriddenIssues: 0,
-      ruleGaps: category.gaps.length,
-      entryGroupFinal: d.group === null,
+      ruleGaps: canPlaceLenient ? 0 : category.gaps.length,
+      entryGroupFinal: canPlaceLenient ? true : d.group === null,
       inLockedRevision: false,
     });
-    const blockingReasons = new Set<string>([
-      ...memberBlocking,
-      ...entryIssues.map((i) => i.code),
-      ...category.gaps,
-    ]);
+    const blockingReasons = canPlaceLenient
+      ? new Set<string>()
+      : new Set<string>([...memberBlocking, ...entryIssues.map((i) => i.code), ...category.gaps]);
     return {
       ref: d.ref,
       memberRows: sortedBy(

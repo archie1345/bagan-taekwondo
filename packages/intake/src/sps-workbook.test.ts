@@ -20,7 +20,7 @@ import {
 const rs = JSON.parse(
   readFileSync(
     fileURLToPath(
-      new URL('../../../fixtures/rulesets/piala-gubernur-2026.provisional.json', import.meta.url),
+      new URL('../../../fixtures/rulesets/class_under.json', import.meta.url),
     ),
     'utf-8',
   ),

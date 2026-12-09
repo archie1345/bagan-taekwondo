@@ -4,7 +4,16 @@
  * caller re-fetches. DEV AUTH ONLY: identity is an `x-actor-id` header, not a real session — see
  * lib/dev-auth.tsx.
  */
-export const API_BASE = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://127.0.0.1:3000';
+export const API_BASE =
+  process.env['NEXT_PUBLIC_API_URL'] ??
+  `http://${typeof window === 'undefined' ? '127.0.0.1' : window.location.hostname}:3000`;
+
+export function newIdempotencyKey(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16);
+    return (char === 'x' ? random : (random & 0x3) | 0x8).toString(16);
+  });
+}
 
 export class ApiClientError extends Error {
   constructor(
@@ -405,7 +414,12 @@ export const api = {
       declaredClass?: string | null;
       contingent?: string | null;
     },
-  ) => patch<{ ok: true }>(`/tournaments/${tournamentId}/entries/${entryId}`, actorId, body),
+  ) =>
+    patch<{ ok: true; remixed?: boolean; remixedDrawRunId?: string | null }>(
+      `/tournaments/${tournamentId}/entries/${entryId}`,
+      actorId,
+      body,
+    ),
   ruleSetVocabulary: (actorId: string, tournamentId: string) =>
     get<RuleSetVocabulary>(`/tournaments/${tournamentId}/rule-set-vocabulary`, actorId),
   drawPreflight: (actorId: string, tournamentId: string) =>
@@ -455,35 +469,35 @@ export const api = {
   submitReview: (actorId: string, revisionId: string, expectedLockVersion: number) =>
     post<CommandOutcome>(`/revisions/${revisionId}/submit-review`, actorId, {
       expectedLockVersion,
-      idempotencyKey: crypto.randomUUID(),
+      idempotencyKey: newIdempotencyKey(),
       reason: null,
       complaintId: null,
     }),
   approve: (actorId: string, revisionId: string, expectedLockVersion: number) =>
     post<CommandOutcome>(`/revisions/${revisionId}/approve`, actorId, {
       expectedLockVersion,
-      idempotencyKey: crypto.randomUUID(),
+      idempotencyKey: newIdempotencyKey(),
       reason: null,
       complaintId: null,
     }),
   lock: (actorId: string, revisionId: string, expectedLockVersion: number) =>
     post<CommandOutcome>(`/revisions/${revisionId}/lock`, actorId, {
       expectedLockVersion,
-      idempotencyKey: crypto.randomUUID(),
+      idempotencyKey: newIdempotencyKey(),
       reason: null,
       complaintId: null,
     }),
   publish: (actorId: string, revisionId: string, expectedLockVersion: number) =>
     post<CommandOutcome>(`/revisions/${revisionId}/publish`, actorId, {
       expectedLockVersion,
-      idempotencyKey: crypto.randomUUID(),
+      idempotencyKey: newIdempotencyKey(),
       reason: null,
       complaintId: null,
     }),
   amend: (actorId: string, revisionId: string, expectedLockVersion: number, reason: string) =>
     post<CommandOutcome>(`/revisions/${revisionId}/amend`, actorId, {
       expectedLockVersion,
-      idempotencyKey: crypto.randomUUID(),
+      idempotencyKey: newIdempotencyKey(),
       reason,
       complaintId: null,
     }),

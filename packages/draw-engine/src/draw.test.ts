@@ -12,7 +12,7 @@ import { runDraw } from './run.js';
 
 const root = (p: string) => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
 const ruleSet = JSON.parse(
-  readFileSync(root('fixtures/rulesets/piala-gubernur-2026.provisional.json'), 'utf-8'),
+  readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8'),
 ) as RuleSet;
 const input = (entries: readonly EngineEntry[], overrides: Partial<EngineInput> = {}): EngineInput => ({
   engineVersion: ENGINE_VERSION,

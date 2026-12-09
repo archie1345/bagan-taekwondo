@@ -263,7 +263,7 @@ Physical anomalies affect **24 rows** (22 semi prestasi, 2 prestasi). With the d
 
 ### 7.1 Provisional answers (2026-09-11)
 
-Recorded in `fixtures/rulesets/piala-gubernur-2026.provisional.json` with provenance `STAKEHOLDER`.
+Recorded in `fixtures/rulesets/class_under.json` with provenance `STAKEHOLDER`.
 
 | Question | Provisional answer                                                                                                                                             |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |

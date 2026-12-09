@@ -14,7 +14,7 @@ import { defaultSyntheticOptions, generateSyntheticCsv, SOURCE_COLUMNS } from '.
 
 const root = (p: string) => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
 const ruleSet = JSON.parse(
-  readFileSync(root('fixtures/rulesets/piala-gubernur-2026.provisional.json'), 'utf-8'),
+  readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8'),
 ) as RuleSet;
 const baseline = JSON.parse(
   readFileSync(root('fixtures/baselines/committee-2026.json'), 'utf-8'),

@@ -1,5 +1,5 @@
 import { createDrawRun, type Db } from '@bagantkd/db';
-import type { SnapshotEntry } from '@bagantkd/intake';
+import { parseWeightClass, type SnapshotEntry } from '@bagantkd/intake';
 import { ENGINE_VERSION, runDraw } from '@bagantkd/draw-engine';
 import type { RuleSet } from '@bagantkd/rules';
 import { parseDrawSeed } from '@bagantkd/shared';
@@ -29,8 +29,11 @@ interface SlotRowDb {
   readonly weight_class_or_format: string;
 }
 
-/** `categoryKey` is `TEMPLATE|DIM=VALUE|DIM=VALUE|...` (packages/intake/src/categories.ts,
- * `deriveCategory`) — a plain lookup, not a re-derivation. */
+function matchesSlotWeightOrFormat(dims: ReadonlyMap<string, string>, rawCell: string): boolean {
+  if (dims.get('WEIGHT_CLASS') === rawCell || dims.get('FORMAT') === rawCell) return true;
+  const parsed = parseWeightClass(rawCell);
+  return parsed.kind === 'CANONICAL' && dims.get('WEIGHT_CLASS') === parsed.code;
+}
 function categoryKeyDims(categoryKey: string): ReadonlyMap<string, string> {
   const dims = new Map<string, string>();
   for (const part of categoryKey.split('|').slice(1)) {
@@ -114,14 +117,15 @@ export class ScheduleController {
 
     const parsedSeed = parseDrawSeed(seed);
 
-    // Idempotent: the web app derives `seed` deterministically from (tournament, day, arena), so
-    // re-clicking "Buat Bagan"/"Lihat Bagan" for the same slot must return the existing draw run
-    // instead of queuing a new one every time -- otherwise the tournament's "latest revision"
-    // flips to the new (still-QUEUED) run and the team briefly loses the results they were just
-    // looking at.
+    // Idempotent per (tournament, seed, intake_snapshot): re-clicking "Lihat Bagan" when no
+    // participant data has changed returns the existing draw run, while any live participant edit
+    // produces a new intake_snapshot_id and therefore triggers/serves a remixed draw run.
     const [existing] = await this.db.query<{ id: string }>(
-      `select id from draw_run where tournament_id = $1 and seed = $2 order by requested_at desc limit 1`,
-      [id, seed],
+      `select id from draw_run
+       where tournament_id = $1 and seed = $2 and intake_snapshot_id = $3
+         and status not in ('FAILED', 'UNSAFE')
+       order by requested_at desc limit 1`,
+      [id, seed, snapshotRow.id],
     );
     if (existing) {
       const [row] = await this.db.query<{ count: number }>(
@@ -140,6 +144,7 @@ export class ScheduleController {
       entries,
       scope: [],
       assumptions: null,
+      bypassDataIssues: true,
     });
 
     const scope = plan.categories
@@ -152,8 +157,7 @@ export class ScheduleController {
             dims.get('STREAM') === row.stream &&
             dims.get('GENDER') === row.gender &&
             dims.get('AGE_DIVISION') === row.age_division_code &&
-            (dims.get('WEIGHT_CLASS') === row.weight_class_or_format ||
-              dims.get('FORMAT') === row.weight_class_or_format),
+            matchesSlotWeightOrFormat(dims, row.weight_class_or_format),
         );
       })
       .map((c) => c.categoryKey);
@@ -166,7 +170,7 @@ export class ScheduleController {
       const message =
         streams.length === 1 && streams[0] !== 'SEMI_PRESTASI'
           ? `Arena ${arenaCode} hari ke-${dayNumber} berisi kelas ${streams[0] === 'PRESTASI' ? 'Prestasi' : streams[0]}, bukan Semi Prestasi. Sistem ini baru mendukung Semi Prestasi, jadi tidak ada bagan yang dibuat untuk slot ini.`
-          : `Tidak ada kategori siap untuk arena ${arenaCode} hari ke-${dayNumber}. Periksa kembali data peserta pada slot ini.`;
+          : `Tidak ada kategori yang memiliki peserta terdaftar untuk arena ${arenaCode} hari ke-${dayNumber}.`;
       throw new ApiError('VALIDATION_ERROR', message);
     }
 
@@ -183,6 +187,7 @@ export class ScheduleController {
         scope,
         assumptions: null,
         requestedBy: actor.userId,
+        bypassDataIssues: true,
       }),
     );
     await this.jobs.enqueueDrawRun(created.drawRunId);

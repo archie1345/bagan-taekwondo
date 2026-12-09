@@ -51,6 +51,10 @@ export default function JadwalPage() {
   const { data: slots, error } = useApiSWR(auth.actorId ? ['schedule', params.id, auth.actorId] : null, () =>
     api.scheduleSlots(auth.actorId, params.id),
   );
+  const { data: tournament } = useApiSWR(
+    auth.actorId && params.id ? ['tournament', params.id, auth.actorId] : null,
+    () => api.tournament(auth.actorId, params.id),
+  );
 
   // Idempotent on the server (same seed -> same draw run), so this always goes straight to the
   // checking page: the page there polls status and, once ready, offers "Jelajahi kategori" itself.
@@ -99,9 +103,23 @@ export default function JadwalPage() {
     <main className="content grid">
       <h1>Jadwal</h1>
       <p style={{ color: 'var(--text-dim)' }}>
-        Pilih arena dan hari, lalu tekan Lihat Bagan. Sistem hanya menggambar kategori yang siap (peserta
-        lengkap) untuk slot tersebut.
+        Pilih arena dan hari, lalu tekan Lihat Bagan. Masalah data peserta hanya menjadi peringatan (tetap
+        diikutkan dalam bagan) dan bisa diperbaiki kapan saja di tab Peserta untuk mengacak ulang (remix).
       </p>
+      {tournament && tournament.participantsNeedingReview > 0 ? (
+        <div
+          className="upload-note upload-note-warning"
+          role="status"
+          data-testid="jadwal-data-warning"
+          style={{ margin: 0 }}
+        >
+          <strong>Peringatan masalah data:</strong> Terdapat {tournament.participantsNeedingReview} peserta
+          dengan catatan data yang perlu ditinjau. Anda tetap bisa langsung memproses bagan sekarang — jika
+          data peserta diubah nanti di halaman{' '}
+          <a href={`/tournaments/${params.id}/peserta?review=NEEDS_REVIEW`}>Peserta</a>, bagan akan otomatis
+          diacak ulang (remix) tanpa perlu unggah ulang.
+        </div>
+      ) : null}
       {[...byDay.entries()].map(([dayNumber, daySlots]) => (
         <section key={dayNumber} className="panel grid">
           <h2>

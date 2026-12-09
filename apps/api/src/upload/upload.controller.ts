@@ -59,7 +59,7 @@ function isUniqueViolation(e: unknown): boolean {
  * editor is a separate, larger task; this keeps the upload flow usable today. */
 const RULE_SET_FIXTURE = join(
   __dirname,
-  '../../../../fixtures/rulesets/piala-gubernur-2026.provisional.json',
+  '../../../../fixtures/rulesets/class_under.json',
 );
 
 export interface SpsUploadResponse extends SpsUploadResult {
@@ -233,6 +233,7 @@ export class UploadController {
         sourceName: file.originalname || 'sps-upload.xlsx',
         bytes: new TextEncoder().encode(participantCsv),
         ruleSet,
+        treatDataIssuesAsWarning: true,
       });
       if (intake.fatal) {
         blockers.push(`Tab "${participantSheet}" tidak bisa diproses (${intake.fatal.code}).`);

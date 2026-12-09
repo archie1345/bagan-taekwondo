@@ -68,6 +68,12 @@ export interface EngineInput {
   readonly assumptions: SimulationAssumptions | null;
   /** Resource limits for this run; omitted fields use DEFAULT_ENGINE_LIMITS. */
   readonly limits?: Partial<EngineLimits>;
+  /**
+   * When true, participant data-quality issues (missing/imperfect measurements, withheld entries,
+   * or unimplemented/empty categories) are surfaced as quality warnings rather than blocking
+   * categories or turning the run UNSAFE.
+   */
+  readonly bypassDataIssues?: boolean;
 }
 
 export interface Reason {

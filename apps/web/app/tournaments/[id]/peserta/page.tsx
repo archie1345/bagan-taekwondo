@@ -3,6 +3,7 @@
 import { useParams, useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useSWRConfig } from 'swr';
 
 import { EntryCorrectionDialog } from '../../../../components/EntryCorrectionDialog';
 import { api, type EntryListItem, type EntryListParams } from '../../../../lib/api';
@@ -257,7 +258,9 @@ function EntryRow({ e, onCorrect }: { e: EntryListItem; onCorrect: (e: EntryList
 export default function PesertaPage() {
   const { id } = useParams<{ id: string }>();
   const { actorId } = useDevAuth();
+  const { mutate: globalMutate } = useSWRConfig();
   const searchParams = useSearchParams();
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
   // Lets the dashboard's "Perlu Ditinjau" card link straight to the filtered list
   // (`?review=NEEDS_REVIEW`) instead of landing here and making the team re-apply it by hand. Read
   // once, on the initial render, like any other deep link -- not kept in sync afterward.
@@ -307,9 +310,18 @@ export default function PesertaPage() {
     <main className="content content-wide">
       <h1>Peserta</h1>
       <p style={{ color: 'var(--text-dim)' }}>
-        Pemeriksaan data peserta yang sudah tersimpan (hanya-baca). Kelayakan dan masalah data berasal dari
-        hasil validasi sistem.
+        Masalah data hanya bersifat peringatan dan tidak menghalangi pembuatan bagan. Anda dapat memperbaiki
+        data langsung di sini tanpa unggah ulang — bagan yang sudah dibuat akan diacak ulang (remix) otomatis.
       </p>
+
+      {saveNotice ? (
+        <div className="banner banner-info" role="status" data-testid="entry-save-notice">
+          <span>{saveNotice}</span>
+          <button type="button" className="btn" onClick={() => setSaveNotice(null)}>
+            Tutup
+          </button>
+        </div>
+      ) : null}
 
       <div className="filters" role="search" aria-label="Filter peserta">
         <input
@@ -438,9 +450,15 @@ export default function PesertaPage() {
           tournamentId={id}
           actorId={actorId}
           onClose={() => setCorrecting(null)}
-          onSaved={() => {
+          onSaved={(res) => {
             setCorrecting(null);
+            setSaveNotice(
+              res?.remixed
+                ? 'Data peserta diperbarui. Bagan yang sudah dibuat sedang diacak ulang (remix) secara otomatis tanpa perlu unggah ulang.'
+                : 'Data peserta diperbarui. Perubahan langsung dipakai saat bagan diproses tanpa perlu unggah ulang.',
+            );
             void mutate();
+            void globalMutate(['tournament', id, actorId]);
           }}
         />
       ) : null}

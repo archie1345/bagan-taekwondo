@@ -31,7 +31,7 @@ const adminUrl = process.env['DATABASE_URL'];
 
 const root = (p: string) => join(__dirname, '../../../', p);
 const ruleSet = JSON.parse(
-  readFileSync(root('fixtures/rulesets/piala-gubernur-2026.provisional.json'), 'utf-8'),
+  readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8'),
 ) as RuleSet;
 const csv = readFileSync(root('fixtures/intake/dirty-cases.csv'));
 const csvNiks = csv

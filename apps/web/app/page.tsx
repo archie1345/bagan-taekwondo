@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import { BrandMark } from '../components/BrandMark';
-import { previewSps, uploadSps, type SpsUploadPreview, type SpsUploadResult } from '../lib/api';
+import { newIdempotencyKey, previewSps, uploadSps, type SpsUploadPreview, type SpsUploadResult } from '../lib/api';
 import { useDevAuth } from '../lib/dev-auth';
 
 type Stage = 'idle' | 'previewing' | 'reviewing' | 'committing' | 'done';
@@ -52,7 +52,7 @@ export default function HomePage() {
     setPreview(null);
     setPendingFile(file);
     try {
-      const p = await previewSps(crypto.randomUUID(), file);
+      const p = await previewSps(newIdempotencyKey(), file);
       setPreview(p);
       setStage('reviewing');
     } catch (e) {
@@ -66,7 +66,7 @@ export default function HomePage() {
     setStage('committing');
     setError(null);
     try {
-      const res = await uploadSps(crypto.randomUUID(), pendingFile);
+      const res = await uploadSps(newIdempotencyKey(), pendingFile);
       setResult(res);
       setActor(res.actorId);
       setTournament(res.tournamentCode);
@@ -155,9 +155,10 @@ export default function HomePage() {
                   ? ', '
                   : null}
                 {preview.participantIssueCounts.warning > 0
-                  ? `${preview.participantIssueCounts.warning} peringatan`
+                  ? `${preview.participantIssueCounts.warning} peringatan masalah data`
                   : null}{' '}
-                — bisa diperbaiki nanti di halaman Peserta setelah turnamen dibuat.
+                — hanya peringatan (tetap bisa lanjut proses bagan, dan jika data diubah di halaman Peserta
+                nanti bagan akan otomatis diacak ulang tanpa unggah ulang).
               </p>
             ) : null}
 

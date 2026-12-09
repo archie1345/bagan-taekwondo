@@ -68,7 +68,12 @@ export function normalizeEntries(entries: readonly EngineEntry[]): {
  * division for the stream, a category template, composition, the weight class exists in its
  * table, members carry what the template uses. Returns problems per entry.
  */
-export function validateEntries(entries: readonly EngineEntry[], rs: RuleSet): EntryFinding[] {
+export function validateEntries(
+  entries: readonly EngineEntry[],
+  rs: RuleSet,
+  options?: { readonly bypassDataIssues?: boolean },
+): EntryFinding[] {
+  const bypass = options?.bypassDataIssues === true;
   const out: EntryFinding[] = [];
   for (const e of entries) {
     const push = (code: string, params: Reason['params'] = {}) =>
@@ -94,7 +99,7 @@ export function validateEntries(entries: readonly EngineEntry[], rs: RuleSet): E
       if (have.join(',') !== need.join(',')) push('COMPOSITION_MISMATCH', { genders: have.join(',') });
     }
     if (e.members.some((m) => m.gender === null)) push('MEMBER_GENDER_MISSING');
-    if (e.members.some((m) => m.birthYear === null)) push('MEMBER_BIRTH_YEAR_MISSING');
+    if (!bypass && e.members.some((m) => m.birthYear === null)) push('MEMBER_BIRTH_YEAR_MISSING');
 
     if (template.dimensions.includes('WEIGHT_CLASS')) {
       const table = rs.weightClassTables.find(
@@ -106,14 +111,16 @@ export function validateEntries(entries: readonly EngineEntry[], rs: RuleSet): E
         push('UNKNOWN_CLASS', { class: e.weightClassCode });
       }
     }
-    // Physical fields the template uses must be present for a placeable entry.
+    // Physical fields the template uses must be present for a placeable entry (unless bypassed as warnings).
     const placeable = isPlaceable(e.eligibility);
-    for (const [field, present] of [
-      ['HEIGHT', e.members.every((m) => m.heightMm !== null)],
-      ['WEIGHT', e.members.every((m) => m.weightG !== null)],
-      ['BELT', e.members.every((m) => m.beltCode !== null)],
-    ] as const) {
-      if (placeable && !present && templateUses(rs, template, field)) push('USED_FIELD_MISSING', { field });
+    if (!bypass) {
+      for (const [field, present] of [
+        ['HEIGHT', e.members.every((m) => m.heightMm !== null)],
+        ['WEIGHT', e.members.every((m) => m.weightG !== null)],
+        ['BELT', e.members.every((m) => m.beltCode !== null)],
+      ] as const) {
+        if (placeable && !present && templateUses(rs, template, field)) push('USED_FIELD_MISSING', { field });
+      }
     }
   }
   return out;

@@ -8,6 +8,7 @@ export * from './draw-run-repository.js';
 export * from './export-repository.js';
 export * from './export-source.js';
 export * from './intake-repository.js';
+export * from './live-correction-repository.js';
 export * from './match-code-repository.js';
 export * from './nik-crypto.js';
 export * from './rule-set-repository.js';
