@@ -48,6 +48,7 @@ Deterministic, auditable, explainable draw system for Taekwondo tournaments (pre
 - `packages/export/src/semi-prestasi.test.ts`
 - `scripts/dev.mjs`
 - `scripts/test-dev-setup.sh`
+- `fixtures/rulesets/piala-gubernur-2026.provisional.json`
 
 ## Open questions
 - None logged yet.
