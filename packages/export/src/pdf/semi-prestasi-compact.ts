@@ -74,20 +74,20 @@ const OFFICIAL_BRACKET_AREA = { width: 1500, leafWidth: 1000, nameChars: 50, int
 const TALL_CARD_MIN_LINES = 60;
 
 const COMPACT_CSS = `
-  body { font-size: 8.5pt; line-height: 1.25; }
+  body { font-size: 10pt; line-height: 1.25; }
   .doc-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm;
     border-bottom: 0.8pt solid #111; padding-bottom: 1.5mm; margin-bottom: 2.5mm; }
   .doc-head h1 { font-size: 14.5pt; margin: 0; }
   .doc-head .doc-kicker { margin-bottom: 0.5mm; }
   .doc-category { font-size: 10pt; font-weight: 600; color: #222; margin-top: 0.5mm; }
-  .doc-meta { font-size: 8pt; color: #333; text-align: right; line-height: 1.35; }
+  .doc-meta { font-size: 9pt; color: #333; text-align: right; line-height: 1.35; }
   .doc-mode { font-weight: 700; }
-  .quality-line { font-size: 8pt; color: #7a4b00; margin: 0 0 2mm; }
+  .quality-line { font-size: 9pt; color: #7a4b00; margin: 0 0 2mm; }
   /* A plain heading (no boxed/backgrounded banner) before a category's pools -- only shown for a
      REVISION-scope document with more than one category; a CATEGORY-scoped export already shows its
      one category's title in the main doc header (docHeader()), so it is never repeated here. */
   .cat-heading { font-size: 11pt; font-weight: 700; margin: 4mm 0 2mm; page-break-after: avoid; }
-  .cat-info { font-size: 8pt; color: #333; margin: -1.5mm 0 2mm; }
+  .cat-info { font-size: 9pt; color: #333; margin: -1.5mm 0 2mm; }
   .card { border: 0.5pt solid #555; break-inside: avoid; page-break-inside: avoid; overflow: hidden;
     margin-bottom: 2.5mm; }
   .card.tall { break-inside: auto; page-break-inside: auto; }
@@ -101,8 +101,8 @@ const COMPACT_CSS = `
   .card-head { background: #fff; border-bottom: 0.5pt solid #555; padding: 1mm 2mm 1mm 1.1mm; }
   .card-head .row { display: flex; justify-content: space-between; align-items: center; gap: 2mm; }
   .pool-no { font-size: 10pt; font-weight: 700; }
-  .pool-flag { font-size: 7.5pt; font-weight: 700; color: #a33; margin-left: 1.5mm; }
-  .card-count { font-size: 8pt; color: #333; white-space: nowrap; }
+  .pool-flag { font-size: 8.5pt; font-weight: 700; color: #a33; margin-left: 1.5mm; }
+  .card-count { font-size: 9pt; color: #333; white-space: nowrap; }
   /* One pool per row, spanning the full page width (table refinement -- layout correction): the
      participant table gets a modest, fixed share and the bracket -- now substantially larger since
      its container is the full page width, not half of a 2-column grid -- gets the rest. */
@@ -115,7 +115,7 @@ const COMPACT_CSS = `
   table.pt { margin: 0; width: 100%; table-layout: fixed; }
   /* Header and body share the same font size/padding (visual polish pass) -- only the background and
      weight distinguish the header row now, instead of a visibly smaller, more cramped header. */
-  table.pt th, table.pt td { font-size: 8pt; padding: 0.3mm 1mm; border: 0.3pt solid #bbb; line-height: 1.15; }
+  table.pt th, table.pt td { font-size: 9.5pt; padding: 0.3mm 1mm; border: 0.3pt solid #bbb; line-height: 1.15; }
   table.pt th { background: #e8e8e8; white-space: nowrap; }
   table.pt th.wrap-ok { white-space: normal; }
   table.pt tr { break-inside: avoid; page-break-inside: avoid; }
@@ -130,10 +130,10 @@ const COMPACT_CSS = `
   table.pt .clamp2 { overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical;
     -webkit-line-clamp: 2; overflow: hidden; }
   table.pt .nm { font-weight: 600; }
-  table.pt .ct { font-size: 7pt; color: #333; }
+  table.pt .ct { font-size: 8.5pt; color: #333; }
   table.pt .na { color: #666; }
   .col-bracket, .bk { padding: 0.5mm 1.2mm 0.3mm; }
-  .bk-note { font-size: 7.5pt; color: #555; font-style: italic; padding: 0.8mm 1.5mm; }
+  .bk-note { font-size: 8.5pt; color: #555; font-style: italic; padding: 0.8mm 1.5mm; }
   /* FINAL/OFFICIAL: no participant table, the bracket spans the full card width. */
   .card-body.official { display: block; }
   /* Right padding 0 (structural reference): the bracket's final stub line reaches the SVG's own full
@@ -143,15 +143,15 @@ const COMPACT_CSS = `
   .pl { padding: 1mm 2mm; }
   .pl-row { display: flex; gap: 4mm; align-items: baseline; padding: 0.3mm 0; }
   .pl-row .nm { font-size: 10pt; font-weight: 700; }
-  .pl-row .ct { font-size: 8.5pt; color: #444; }
+  .pl-row .ct { font-size: 9.5pt; color: #444; }
   /* A lone walkover entry's own line-and-number, in the same solid dark line and bold number style
      as every real match (compact-bracket-svg.ts's INTEGRATED_STROKE) -- so it reads as "this is the
      bracket, just with nobody to pair against" rather than a missing/broken diagram. */
   .bk-walkover { display: flex; align-items: center; gap: 2mm; padding: 1mm 2mm 0; }
   .bk-walkover-line { flex: 1; border-top: 1.1pt solid #222; }
   .bk-walkover-no { font-size: 9pt; font-weight: 700; color: #222; }
-  .card-foot { border-top: 0.3pt solid #bbb; padding: 0.5mm 1.5mm; font-size: 7pt; color: #7a4b00; line-height: 1.25; }
-  .card-foot .code-tag { font-size: 6.3pt; color: #8a7a60; }
+  .card-foot { border-top: 0.3pt solid #bbb; padding: 0.5mm 1.5mm; font-size: 8.5pt; color: #7a4b00; line-height: 1.25; }
+  .card-foot .code-tag { font-size: 7.5pt; color: #8a7a60; }
   .card-foot .gap { color: #555; }
 `;
 

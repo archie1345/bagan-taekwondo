@@ -23,7 +23,7 @@
     {
       "code": "PRA_CADET_A",
       "label": "Pra Cadet A",
-      "streams": ["SEMI_PRESTASI"],
+      "streams": [        "SEMI_PRESTASI"],
       "minBirthYear": 2020,
       "maxBirthYear": 2021,
       "order": 1,
@@ -36,7 +36,7 @@
     {
       "code": "PRA_CADET_B",
       "label": "Pra Cadet B",
-      "streams": ["SEMI_PRESTASI"],
+      "streams": [        "SEMI_PRESTASI"],
       "minBirthYear": 2018,
       "maxBirthYear": 2019,
       "order": 2,
@@ -49,7 +49,7 @@
     {
       "code": "PRA_CADET_C",
       "label": "Pra Cadet C",
-      "streams": ["SEMI_PRESTASI"],
+      "streams": [        "SEMI_PRESTASI"],
       "minBirthYear": 2015,
       "maxBirthYear": 2017,
       "order": 3,
@@ -62,7 +62,7 @@
     {
       "code": "PRA_CADET",
       "label": "Pra Cadet",
-      "streams": ["PRESTASI"],
+      "streams": [        "PRESTASI"],
       "minBirthYear": 2015,
       "maxBirthYear": 2017,
       "order": 3,
@@ -75,7 +75,7 @@
     {
       "code": "CADET",
       "label": "Cadet",
-      "streams": ["PRESTASI", "SEMI_PRESTASI"],
+      "streams": [        "PRESTASI", "SEMI_PRESTASI"],
       "minBirthYear": 2012,
       "maxBirthYear": 2014,
       "order": 4,
@@ -88,7 +88,7 @@
     {
       "code": "JUNIOR",
       "label": "Junior",
-      "streams": ["PRESTASI", "SEMI_PRESTASI"],
+      "streams": [        "PRESTASI", "SEMI_PRESTASI"],
       "minBirthYear": 2009,
       "maxBirthYear": 2011,
       "order": 5,
@@ -101,7 +101,7 @@
     {
       "code": "SENIOR",
       "label": "Senior",
-      "streams": ["PRESTASI", "SEMI_PRESTASI"],
+      "streams": [        "PRESTASI", "SEMI_PRESTASI"],
       "minBirthYear": 1900,
       "maxBirthYear": 2008,
       "order": 6,
@@ -117,73 +117,73 @@
       "code": "GEUP_9",
       "rank": 1,
       "label": "Geup 9 (kuning)",
-      "sourceLabels": ["GEUP 9 - KUNING"]
+      "sourceLabels": [        "GEUP 9 - KUNING"]
     },
     {
       "code": "GEUP_8",
       "rank": 2,
       "label": "Geup 8 (kuning strip hijau)",
-      "sourceLabels": ["GEUP 8 - KUNING STRIP HIJAU"]
+      "sourceLabels": [        "GEUP 8 - KUNING STRIP HIJAU"]
     },
     {
       "code": "GEUP_7",
       "rank": 3,
       "label": "Geup 7 (hijau)",
-      "sourceLabels": ["GEUP 7 - HIJAU"]
+      "sourceLabels": [        "GEUP 7 - HIJAU"]
     },
     {
       "code": "GEUP_6",
       "rank": 4,
       "label": "Geup 6 (hijau strip biru)",
-      "sourceLabels": ["GEUP 6 - HIJAU STRIP BIRU"]
+      "sourceLabels": [        "GEUP 6 - HIJAU STRIP BIRU"]
     },
     {
       "code": "GEUP_5",
       "rank": 5,
       "label": "Geup 5 (biru)",
-      "sourceLabels": ["GEUP 5 - BIRU"]
+      "sourceLabels": [        "GEUP 5 - BIRU"]
     },
     {
       "code": "GEUP_4",
       "rank": 6,
       "label": "Geup 4 (biru strip merah)",
-      "sourceLabels": ["GEUP 4 - BIRU STRIP MERAH"]
+      "sourceLabels": [        "GEUP 4 - BIRU STRIP MERAH"]
     },
     {
       "code": "GEUP_3",
       "rank": 7,
       "label": "Geup 3 (merah)",
-      "sourceLabels": ["GEUP 3 - MERAH"]
+      "sourceLabels": [        "GEUP 3 - MERAH"]
     },
     {
       "code": "GEUP_2",
       "rank": 8,
       "label": "Geup 2 (merah strip 1)",
-      "sourceLabels": ["GEUP 2 - MERAH STRIP 1"]
+      "sourceLabels": [        "GEUP 2 - MERAH STRIP 1"]
     },
     {
       "code": "GEUP_1",
       "rank": 9,
       "label": "Geup 1 (merah strip 2)",
-      "sourceLabels": ["GEUP 1 - MERAH STRIP 2"]
+      "sourceLabels": [        "GEUP 1 - MERAH STRIP 2"]
     },
     {
       "code": "DAN_1",
       "rank": 10,
       "label": "Dan 1 (hitam)",
-      "sourceLabels": ["HITAM - DAN 1"]
+      "sourceLabels": [        "HITAM - DAN 1"]
     },
     {
       "code": "DAN_2",
       "rank": 11,
       "label": "Dan 2 (hitam)",
-      "sourceLabels": ["HITAM - DAN 2"]
+      "sourceLabels": [        "HITAM - DAN 2"]
     },
     {
       "code": "DAN_3",
       "rank": 12,
       "label": "Dan 3 (hitam)",
-      "sourceLabels": ["HITAM - DAN 3"]
+      "sourceLabels": [        "HITAM - DAN 3"]
     }
   ],
   "beltBandSchemes": [
@@ -194,22 +194,22 @@
         {
           "code": "T1",
           "label": "Geup 9-8",
-          "beltCodes": ["GEUP_9", "GEUP_8"]
+          "beltCodes": [            "GEUP_9", "GEUP_8"]
         },
         {
           "code": "T3",
           "label": "Geup 7-6",
-          "beltCodes": ["GEUP_7", "GEUP_6"]
+          "beltCodes": [            "GEUP_7", "GEUP_6"]
         },
         {
           "code": "T5",
           "label": "Geup 5-4",
-          "beltCodes": ["GEUP_5", "GEUP_4"]
+          "beltCodes": [            "GEUP_5", "GEUP_4"]
         },
         {
           "code": "T6",
           "label": "Geup 3",
-          "beltCodes": ["GEUP_3"]
+          "beltCodes": [            "GEUP_3"]
         }
       ],
       "provenance": {
@@ -678,14 +678,34 @@
           "upperInclusiveG": 53000
         },
         {
-          "code": "-62",
+          "code": "-57",
           "lowerExclusiveG": 53000,
+          "upperInclusiveG": 57000
+        },
+        {
+          "code": "-62",
+          "lowerExclusiveG": 57000,
           "upperInclusiveG": 62000
         },
         {
-          "code": "-73",
+          "code": "-67",
           "lowerExclusiveG": 62000,
+          "upperInclusiveG": 67000
+        },
+        {
+          "code": "-73",
+          "lowerExclusiveG": 67000,
           "upperInclusiveG": 73000
+        },
+        {
+          "code": "-57",
+          "lowerExclusiveG": 53000,
+          "upperInclusiveG": 57000
+        },
+        {
+          "code": "+73",
+          "lowerExclusiveG": 73000,
+          "upperInclusiveG": null
         },
         {
           "code": "+73",
@@ -978,14 +998,44 @@
           "upperInclusiveG": 26000
         },
         {
-          "code": "-30",
+          "code": "-28",
           "lowerExclusiveG": 26000,
+          "upperInclusiveG": 28000
+        },
+        {
+          "code": "-30",
+          "lowerExclusiveG": 28000,
           "upperInclusiveG": 30000
         },
         {
           "code": "-33",
           "lowerExclusiveG": 30000,
           "upperInclusiveG": 33000
+        },
+        {
+          "code": "-36",
+          "lowerExclusiveG": 33000,
+          "upperInclusiveG": 36000
+        },
+        {
+          "code": "-39",
+          "lowerExclusiveG": 36000,
+          "upperInclusiveG": 39000
+        },
+        {
+          "code": "-42",
+          "lowerExclusiveG": 39000,
+          "upperInclusiveG": 42000
+        },
+        {
+          "code": "-45",
+          "lowerExclusiveG": 42000,
+          "upperInclusiveG": 45000
+        },
+        {
+          "code": "+45",
+          "lowerExclusiveG": 45000,
+          "upperInclusiveG": null
         }
       ],
       "provenance": {
@@ -1020,9 +1070,49 @@
           "upperInclusiveG": 24000
         },
         {
-          "code": "-28",
+          "code": "-26",
           "lowerExclusiveG": 24000,
+          "upperInclusiveG": 26000
+        },
+        {
+          "code": "-28",
+          "lowerExclusiveG": 26000,
           "upperInclusiveG": 28000
+        },
+        {
+          "code": "-30",
+          "lowerExclusiveG": 28000,
+          "upperInclusiveG": 30000
+        },
+        {
+          "code": "-33",
+          "lowerExclusiveG": 30000,
+          "upperInclusiveG": 33000
+        },
+        {
+          "code": "-36",
+          "lowerExclusiveG": 33000,
+          "upperInclusiveG": 36000
+        },
+        {
+          "code": "-39",
+          "lowerExclusiveG": 36000,
+          "upperInclusiveG": 39000
+        },
+        {
+          "code": "-42",
+          "lowerExclusiveG": 39000,
+          "upperInclusiveG": 42000
+        },
+        {
+          "code": "-45",
+          "lowerExclusiveG": 42000,
+          "upperInclusiveG": 45000
+        },
+        {
+          "code": "+45",
+          "lowerExclusiveG": 45000,
+          "upperInclusiveG": null
         }
       ],
       "provenance": {
@@ -1152,6 +1242,21 @@
           "code": "-39",
           "lowerExclusiveG": 36000,
           "upperInclusiveG": 39000
+        },
+        {
+          "code": "-42",
+          "lowerExclusiveG": 39000,
+          "upperInclusiveG": 42000
+        },
+        {
+          "code": "-45",
+          "lowerExclusiveG": 42000,
+          "upperInclusiveG": 45000
+        },
+        {
+          "code": "+45",
+          "lowerExclusiveG": 45000,
+          "upperInclusiveG": null
         }
       ],
       "provenance": {
@@ -1166,53 +1271,58 @@
       "completeness": "OBSERVED_SUBSET",
       "classes": [
         {
-          "code": "-20",
+          "code": "-22",
           "lowerExclusiveG": null,
-          "upperInclusiveG": 20000
+          "upperInclusiveG": 22000
         },
         {
-          "code": "-23",
-          "lowerExclusiveG": 20000,
-          "upperInclusiveG": 23000
+          "code": "-24",
+          "lowerExclusiveG": 22000,
+          "upperInclusiveG": 24000
         },
         {
           "code": "-26",
-          "lowerExclusiveG": 23000,
+          "lowerExclusiveG": 24000,
           "upperInclusiveG": 26000
         },
         {
-          "code": "-30",
+          "code": "-28",
           "lowerExclusiveG": 26000,
+          "upperInclusiveG": 28000
+        },
+        {
+          "code": "-30",
+          "lowerExclusiveG": 28000,
           "upperInclusiveG": 30000
         },
         {
-          "code": "-34",
+          "code": "-33",
           "lowerExclusiveG": 30000,
-          "upperInclusiveG": 34000
+          "upperInclusiveG": 33000
         },
         {
-          "code": "-38",
-          "lowerExclusiveG": 34000,
-          "upperInclusiveG": 38000
+          "code": "-36",
+          "lowerExclusiveG": 33000,
+          "upperInclusiveG": 36000
         },
         {
-          "code": "-43",
-          "lowerExclusiveG": 38000,
-          "upperInclusiveG": 43000
+          "code": "-39",
+          "lowerExclusiveG": 36000,
+          "upperInclusiveG": 39000
         },
         {
-          "code": "-48",
-          "lowerExclusiveG": 43000,
-          "upperInclusiveG": 48000
+          "code": "-42",
+          "lowerExclusiveG": 39000,
+          "upperInclusiveG": 42000
         },
         {
-          "code": "-53",
-          "lowerExclusiveG": 48000,
-          "upperInclusiveG": 53000
+          "code": "-45",
+          "lowerExclusiveG": 42000,
+          "upperInclusiveG": 45000
         },
         {
-          "code": "+53",
-          "lowerExclusiveG": 53000,
+          "code": "+45",
+          "lowerExclusiveG": 45000,
           "upperInclusiveG": null
         }
       ],
@@ -1228,53 +1338,58 @@
       "completeness": "OBSERVED_SUBSET",
       "classes": [
         {
-          "code": "-20",
+          "code": "-22",
           "lowerExclusiveG": null,
-          "upperInclusiveG": 20000
+          "upperInclusiveG": 22000
         },
         {
-          "code": "-23",
-          "lowerExclusiveG": 20000,
-          "upperInclusiveG": 23000
+          "code": "-24",
+          "lowerExclusiveG": 22000,
+          "upperInclusiveG": 24000
         },
         {
           "code": "-26",
-          "lowerExclusiveG": 23000,
+          "lowerExclusiveG": 24000,
           "upperInclusiveG": 26000
         },
         {
-          "code": "-30",
+          "code": "-28",
           "lowerExclusiveG": 26000,
+          "upperInclusiveG": 28000
+        },
+        {
+          "code": "-30",
+          "lowerExclusiveG": 28000,
           "upperInclusiveG": 30000
         },
         {
-          "code": "-34",
+          "code": "-33",
           "lowerExclusiveG": 30000,
-          "upperInclusiveG": 34000
+          "upperInclusiveG": 33000
         },
         {
-          "code": "-38",
-          "lowerExclusiveG": 34000,
-          "upperInclusiveG": 38000
+          "code": "-36",
+          "lowerExclusiveG": 33000,
+          "upperInclusiveG": 36000
         },
         {
-          "code": "-43",
-          "lowerExclusiveG": 38000,
-          "upperInclusiveG": 43000
+          "code": "-39",
+          "lowerExclusiveG": 36000,
+          "upperInclusiveG": 39000
         },
         {
-          "code": "-48",
-          "lowerExclusiveG": 43000,
-          "upperInclusiveG": 48000
+          "code": "-42",
+          "lowerExclusiveG": 39000,
+          "upperInclusiveG": 42000
         },
         {
-          "code": "-53",
-          "lowerExclusiveG": 48000,
-          "upperInclusiveG": 53000
+          "code": "-45",
+          "lowerExclusiveG": 42000,
+          "upperInclusiveG": 45000
         },
         {
-          "code": "+53",
-          "lowerExclusiveG": 53000,
+          "code": "+45",
+          "lowerExclusiveG": 45000,
           "upperInclusiveG": null
         }
       ],
@@ -1323,6 +1438,11 @@
           "code": "-87",
           "lowerExclusiveG": 80000,
           "upperInclusiveG": 87000
+        },
+        {
+          "code": "+87",
+          "lowerExclusiveG": 87000,
+          "upperInclusiveG": null
         }
       ],
       "provenance": {
@@ -1357,9 +1477,34 @@
           "upperInclusiveG": 57000
         },
         {
-          "code": "-73",
+          "code": "-62",
           "lowerExclusiveG": 57000,
+          "upperInclusiveG": 62000
+        },
+        {
+          "code": "-67",
+          "lowerExclusiveG": 62000,
+          "upperInclusiveG": 67000
+        },
+        {
+          "code": "-73",
+          "lowerExclusiveG": 67000,
           "upperInclusiveG": 73000
+        },
+        {
+          "code": "-57",
+          "lowerExclusiveG": 53000,
+          "upperInclusiveG": 57000
+        },
+        {
+          "code": "+73",
+          "lowerExclusiveG": 73000,
+          "upperInclusiveG": null
+        },
+        {
+          "code": "+73",
+          "lowerExclusiveG": 73000,
+          "upperInclusiveG": null
         }
       ],
       "provenance": {
@@ -1377,7 +1522,7 @@
     {
       "format": "PAIR",
       "size": 2,
-      "genders": ["FEMALE", "MALE"]
+      "genders": [        "FEMALE", "MALE"]
     },
     {
       "format": "TEAM",
@@ -1601,7 +1746,7 @@
       "discipline": "KYORUGI",
       "format": "INDIVIDUAL",
       "genderMode": "BY_ENTRY",
-      "dimensions": ["STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "WEIGHT_CLASS"],
+      "dimensions": [        "STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "WEIGHT_CLASS"],
       "drawFormat": "SINGLE_ELIMINATION",
       "poolPolicyCode": null,
       "movementMapCode": null,
@@ -1618,7 +1763,7 @@
       "discipline": "KYORUGI",
       "format": "INDIVIDUAL",
       "genderMode": "BY_ENTRY",
-      "dimensions": ["STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "WEIGHT_CLASS"],
+      "dimensions": [        "STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "WEIGHT_CLASS"],
       "drawFormat": "POOLED_SINGLE_ELIMINATION",
       "poolPolicyCode": "KYORUGI_SEMI_POOL",
       "movementMapCode": null,
@@ -1635,7 +1780,7 @@
       "discipline": "POOMSAE",
       "format": "INDIVIDUAL",
       "genderMode": "BY_ENTRY",
-      "dimensions": ["STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT"],
+      "dimensions": [        "STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT"],
       "drawFormat": "SINGLE_ELIMINATION",
       "poolPolicyCode": null,
       "movementMapCode": null,
@@ -1652,7 +1797,7 @@
       "discipline": "POOMSAE",
       "format": "PAIR",
       "genderMode": "MIXED",
-      "dimensions": ["STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT"],
+      "dimensions": [        "STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT"],
       "drawFormat": "SINGLE_ELIMINATION",
       "poolPolicyCode": null,
       "movementMapCode": null,
@@ -1669,7 +1814,7 @@
       "discipline": "POOMSAE",
       "format": "TEAM",
       "genderMode": "BY_ENTRY",
-      "dimensions": ["STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT"],
+      "dimensions": [        "STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT"],
       "drawFormat": "SINGLE_ELIMINATION",
       "poolPolicyCode": null,
       "movementMapCode": null,
@@ -1686,7 +1831,7 @@
       "discipline": "POOMSAE",
       "format": "INDIVIDUAL",
       "genderMode": "BY_ENTRY",
-      "dimensions": ["STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT", "MOVEMENT"],
+      "dimensions": [        "STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT", "MOVEMENT"],
       "drawFormat": "POOLED_SINGLE_ELIMINATION",
       "poolPolicyCode": "POOMSAE_SEMI_POOL",
       "movementMapCode": "POOMSAE_SEMI_MOVEMENT",
@@ -1703,7 +1848,7 @@
       "discipline": "FREESTYLE_POOMSAE",
       "format": "INDIVIDUAL",
       "genderMode": "BY_ENTRY",
-      "dimensions": ["STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT"],
+      "dimensions": [        "STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT"],
       "drawFormat": "PERFORMANCE_ORDER",
       "poolPolicyCode": null,
       "movementMapCode": null,
@@ -1720,7 +1865,7 @@
       "discipline": "FREESTYLE_POOMSAE",
       "format": "PAIR",
       "genderMode": "MIXED",
-      "dimensions": ["STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT"],
+      "dimensions": [        "STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT"],
       "drawFormat": "PERFORMANCE_ORDER",
       "poolPolicyCode": null,
       "movementMapCode": null,
@@ -1778,9 +1923,5 @@
       "note": "Vocabulary of the 2026 registration export (S1); maps source strings, decides no rule."
     }
   },
-  "notes": [
-    "Provisional rule set derived from docs/SOURCE_ANALYSIS.md and the committee answers of 2026-09-11 (Q1-Q5).",
-    "Maximum tolerances are intentionally UNSET: simulations and candidate draws are allowed, LOCK is refused (ADR-0007).",
-    "Weight-class tables are observed subsets, not the official tables."
-  ]
+  "notes": [    "Provisional rule set derived from docs/SOURCE_ANALYSIS.md and the committee answers of 2026-09-11 (Q1-Q5).", "Maximum tolerances are intentionally UNSET: simulations and candidate draws are allowed, LOCK is refused (ADR-0007).", "Weight-class tables are observed subsets, not the official tables."]
 }

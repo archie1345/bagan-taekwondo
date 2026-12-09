@@ -339,7 +339,7 @@ export function renderCompactBracketSvg(bracket: ExportBracket, opts: CompactBra
         );
       continue;
     }
-    if (slotNo !== null) parts.push(textEl(0, y - 2, String(slotNo), { size: 7, bold: true, fill: '#666' }));
+    if (slotNo !== null) parts.push(textEl(0, y - 2, String(slotNo), { size: 9, bold: true, fill: '#666' }));
     const labelX = slotNo !== null ? 11 : 0;
     if (leaf.isBye) {
       parts.push(textEl(labelX, y - 2, SEMI_PRESTASI_COMPACT_LABEL.bye, { italic: true, fill: '#777' }));
@@ -409,7 +409,7 @@ export function renderCompactBracketSvg(bracket: ExportBracket, opts: CompactBra
       !integrated && node.match.status !== 'PENDING' ? ` · ${matchStatusLabel(node.match.status)}` : '';
     parts.push(
       textEl(x + 3, labelY, `${code}${status}`, {
-        size: integrated ? 13 : 7,
+        size: integrated ? 13 : 9,
         bold: isFinal || integrated,
         fill: '#222',
       }),
@@ -418,7 +418,7 @@ export function renderCompactBracketSvg(bracket: ExportBracket, opts: CompactBra
       // FINAL/OFFICIAL (structural reference: the legacy sheet): pure numbers only, no "FINAL" word.
       parts.push(
         textEl(x + 3, y + (integrated ? 13 : 8), SEMI_PRESTASI_COMPACT_LABEL.final, {
-          size: 6.5,
+          size: 8,
           bold: true,
           fill: '#a33',
         }),
