@@ -84,6 +84,8 @@ export const WARNING_LABEL: Readonly<Record<string, string>> = {
   POOL_SIZE_PREFERENCE: 'Ukuran pool sesuai preferensi kebijakan.',
   POOL_RANGE: 'Pool berada pada rentang yang diizinkan kebijakan.',
   HEIGHT_LIMIT_RELAXED_FOR_WALKOVER: 'Batas tinggi dilonggarkan untuk menghindari walkover di kelas yang sama.',
+  HEIGHT_LIMIT_RELAXED_TO_COMBINE_POOLS:
+    'Batas tinggi dilonggarkan untuk menggabungkan pool kecil di kelas yang sama.',
   POOL_CLOSED_BY_WEIGHT_RANGE: 'Pool ditutup karena mencapai batas rentang berat.',
   POOL_CLOSED_BY_HEIGHT_RANGE: 'Pool ditutup karena mencapai batas rentang tinggi.',
   POOL_CLOSED_BY_BELT_RANGE: 'Pool ditutup karena mencapai batas rentang tingkat sabuk.',

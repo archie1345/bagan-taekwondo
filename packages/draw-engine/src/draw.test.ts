@@ -209,6 +209,91 @@ describe('draw stages 5–14', () => {
     expect(withinLimit.categories[0]?.pools.map((pool) => pool.entryIds.length)).toEqual([4]);
   });
 
+  it.each([
+    ['-37', [1530, 1550, 1580, 1650], [4]],
+    ['-37', [1530, 1550, 1630, 1650], [4]],
+    ['+65', [1430, 1450, 1550, 1570, 1690, 1710], [3, 3]],
+    ['-37', [1430, 1450, 1550, 1555, 1560, 1570], [3, 3]],
+    ['+65', [1400, 1410, 1500, 1510, 1520, 1600, 1610, 1620], [4, 4]],
+  ])(
+    'consolidates small pools in class %s at heights %j',
+    (weightClassCode, heights, sizes) => {
+      const base = entries.find((e) => e.weightClassCode === '-37' && e.ageDivisionCode === 'CADET');
+      const member = base?.members[0];
+      if (!base?.categoryKey || !member) throw new Error('expected Cadet -37 fixture');
+      const categoryKey = base.categoryKey.replace('WEIGHT_CLASS=-37', `WEIGHT_CLASS=${weightClassCode}`);
+      const draw = runDraw(
+        input(
+          heights.map((heightMm, index) => ({
+            ...base,
+            categoryKey,
+            weightClassCode,
+            entryId: `cadet-${index}`,
+            members: [{ ...member, heightMm }],
+          })),
+        ),
+      );
+      expect(draw.status).toBe('SAFE');
+      expect(draw.categories[0]?.pools.map((pool) => pool.entryIds.length)).toEqual(sizes);
+    },
+  );
+
+  it('joins a height-stranded Cadet to the other athletes in the same over class', () => {
+    const base = entries.find(
+      (e) => e.weightClassCode === '-37' && e.ageDivisionCode === 'CADET' && e.categoryGender === 'MALE',
+    );
+    const member = base?.members[0];
+    if (!base?.categoryKey || !member) throw new Error('expected Cadet -37 fixture');
+    const categoryKey = base.categoryKey.replace('WEIGHT_CLASS=-37', 'WEIGHT_CLASS=+65');
+    const draw = runDraw(
+      input(
+        [1630, 1700, 1720].map((heightMm, index) => ({
+          ...base,
+          categoryKey,
+          weightClassCode: '+65',
+          entryId: `over-cadet-${index}`,
+          members: [{ ...member, heightMm, weightG: 70_000 + index * 1000 }],
+        })),
+      ),
+    );
+    expect(draw.status).toBe('SAFE');
+    expect(draw.categories[0]?.pools.map((pool) => pool.entryIds.length)).toEqual([3]);
+    expect(draw.quality.findings).toContainEqual(
+      expect.objectContaining({
+        code: 'HEIGHT_LIMIT_RELAXED_FOR_WALKOVER',
+        params: { range: 90, max: 50 },
+      }),
+    );
+  });
+
+  it('fills the larger Junior pool before pairing the two height-stranded athletes', () => {
+    const base = entries.find((e) => e.weightClassCode === '-37' && e.ageDivisionCode === 'CADET');
+    const member = base?.members[0];
+    if (!base?.categoryKey || !member) throw new Error('expected Cadet -37 fixture');
+    const categoryKey = base.categoryKey
+      .replace('AGE_DIVISION=CADET', 'AGE_DIVISION=JUNIOR')
+      .replace('WEIGHT_CLASS=-37', 'WEIGHT_CLASS=-45');
+    const draw = runDraw(
+      input(
+        [
+          { heightMm: 1430, beltCode: 'GEUP_9', weightG: 43_000 },
+          { heightMm: 1530, beltCode: 'GEUP_3', weightG: 45_000 },
+          { heightMm: 1600, beltCode: 'GEUP_5', weightG: 42_000 },
+          { heightMm: 1630, beltCode: 'GEUP_7', weightG: 45_000 },
+        ].map((measures, index) => ({
+          ...base,
+          categoryKey,
+          ageDivisionCode: 'JUNIOR',
+          weightClassCode: '-45',
+          entryId: `under-junior-${index}`,
+          members: [{ ...member, ...measures, birthYear: 2010 }],
+        })),
+      ),
+    );
+    expect(draw.status).toBe('SAFE');
+    expect(draw.categories[0]?.pools.map((pool) => pool.entryIds.length)).toEqual([4]);
+  });
+
   it('is deterministic: the same input and seed replay to the same output fingerprint; another seed may differ only in ties', () => {
     const scope = readyScope(out);
     const a = runDraw(input(entries, { scope }));

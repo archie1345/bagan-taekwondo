@@ -876,12 +876,72 @@ export function canonicalPools(pools: readonly (readonly PoolEntry[])[], p: Reso
   });
 }
 
-/** Fill walkovers after the strict draw, touching only the singleton and its chosen pool. */
-export function repairHeightWalkovers(
+/** Remove avoidable pairs without redrawing the rest of the category. */
+function consolidateSmallPools(
+  current: PoolEntry[][],
+  strict: ResolvedPolicy,
+  relaxed: ResolvedPolicy,
+): { replaced: PoolEntry[][]; pools: PoolEntry[][] } | null {
+  const pairs = current.filter((pool) => pool.length === 2);
+  if (pairs.length === 0) return null;
+  const groups: PoolEntry[][][] = [pairs];
+  if (pairs.length === 1) {
+    groups.length = 0;
+    const triples = current.filter((pool) => pool.length === 3);
+    const minHeight = (pool: PoolEntry[]) => Math.min(...pool.map((entry) => entry.heightMm ?? Infinity));
+    triples.sort((a, b) => compareNumbers(minHeight(a), minHeight(b)));
+    for (const pool of current) {
+      if (pool.length >= 4) groups.push([...pairs, pool]);
+    }
+    for (let i = 1; i < triples.length; i++) groups.push([...pairs, ...triples.slice(i - 1, i + 1)]);
+  }
+  let bestScore: Cost5 | null = null;
+  let best: { replaced: PoolEntry[][]; pools: PoolEntry[][] } | null = null;
+  for (const group of groups) {
+    const entries = group.flat();
+    const tie = new Map(entries.map((entry, i) => [entry.id, i]));
+    const [oldHeightViolations, oldPhysicalCost, oldContingentCost] = sumCosts(group, strict);
+    for (const policy of [strict, relaxed]) {
+      for (const strategy of STRATEGY_ORDER) {
+        const pools = dpPartition(orderingFor(strategy, entries, policy, tie), policy, false);
+        const [singletonCount, pairCount] = sumSizeShape(pools, policy);
+        if (singletonCount > 0 || pairCount >= pairs.length) continue;
+        const [hardViolations, physicalCost, contingentCost] = sumCosts(pools, policy);
+        if (hardViolations > 0) continue;
+        const heightViolations = policy === strict ? 0 : sumCosts(pools, strict)[0];
+        const score: Cost5 = [
+          pairCount,
+          heightViolations - oldHeightViolations,
+          physicalCost - oldPhysicalCost,
+          contingentCost - oldContingentCost,
+          entries.length,
+        ];
+        if (!bestScore || lexLess(score, bestScore)) {
+          bestScore = score;
+          best = { replaced: group, pools };
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/** Repair walkovers first, then consolidate remaining pairs within the same category. */
+export function repairHeightRestrictedPools(
   candidate: PoolingCandidate,
   policy: ResolvedPolicy,
-): { candidate: PoolingCandidate; policy: ResolvedPolicy; heightMax: number } | null {
-  if (candidate.cost[0] !== 0 || candidate.sizeShape[0] === 0 || candidate.pools.length < 2) return null;
+): {
+  candidate: PoolingCandidate;
+  policy: ResolvedPolicy;
+  heightMax: number;
+  consolidated?: ReadonlySet<string>;
+} | null {
+  if (
+    candidate.cost[0] !== 0 ||
+    candidate.pools.length < 2 ||
+    (candidate.sizeShape[0] === 0 && candidate.sizeShape[1] === 0)
+  )
+    return null;
   const heightIndex = policy.dimensions.findIndex((d) => d.dimension === 'HEIGHT' && d.allowWalkoverFallback);
   const heightMax = policy.dimensions[heightIndex]?.max;
   if (heightMax == null) return null;
@@ -889,7 +949,7 @@ export function repairHeightWalkovers(
     ...policy,
     dimensions: policy.dimensions.map((d, i) => (i === heightIndex ? { ...d, max: null } : d)),
   };
-  const pools = candidate.pools.map((pool) => [...pool]);
+  let pools = candidate.pools.map((pool) => [...pool]);
   const search = { ...candidate.search };
   const overage = (cost: PoolCost) => Math.max(0, (cost.ranges[heightIndex] ?? 0) - heightMax);
   let repaired = false;
@@ -901,6 +961,8 @@ export function repairHeightWalkovers(
           index: number;
           source: PoolEntry[];
           target: PoolEntry[];
+          preference: number;
+          fill: number;
           heightCost: number;
           otherCost: number;
         }
@@ -923,14 +985,22 @@ export function repairHeightWalkovers(
         const a = poolCost(newSource, relaxed);
         const b = poolCost(newTarget, relaxed);
         if (a.tier0 + b.tier0 > 0) return;
-        const heightCost = overage(a) + overage(b) - overage(before);
+        const splitsPool = newSource.length > 0;
+        const heightOverage = overage(a) + overage(b);
+        const exceedsLimit = heightOverage > 0;
+        // Prefer keeping both affected pools within the cap, then fill available space before splitting.
+        const preference = (exceedsLimit ? 2 : 0) + (splitsPool ? 1 : 0);
+        const fill = exceedsLimit && !splitsPool ? newTarget.length : 0;
+        const heightCost = heightOverage - overage(before);
         const otherCost = a.tier1 + b.tier1 - before.tier1;
         if (
           !best ||
-          heightCost < best.heightCost ||
-          (heightCost === best.heightCost && otherCost < best.otherCost)
+          (compareNumbers(preference, best.preference) ||
+            compareNumbers(best.fill, fill) ||
+            compareNumbers(heightCost, best.heightCost) ||
+            compareNumbers(otherCost, best.otherCost)) < 0
         )
-          best = { index, source: newSource, target: newTarget, heightCost, otherCost };
+          best = { index, source: newSource, target: newTarget, preference, fill, heightCost, otherCost };
       };
       if (target.length < policy.poolMax) consider([], [...target, athlete]);
       if (target.length >= 3) {
@@ -948,7 +1018,9 @@ export function repairHeightWalkovers(
     search.accepted += 1;
     repaired = true;
   }
-  if (!repaired) return null;
+  const combined = consolidateSmallPools(pools, policy, relaxed);
+  if (!repaired && !combined) return null;
+  if (combined) pools = [...pools.filter((pool) => !combined.replaced.includes(pool)), ...combined.pools];
   const ordered = canonicalPools(
     pools.filter((pool) => pool.length > 0),
     relaxed,
@@ -964,6 +1036,7 @@ export function repairHeightWalkovers(
     },
     policy: relaxed,
     heightMax,
+    ...(combined ? { consolidated: new Set(combined.pools.flat().map((entry) => entry.id)) } : {}),
   };
 }
 

@@ -8,7 +8,7 @@ import {
   buildCandidates,
   poolCost,
   rankCandidates,
-  repairHeightWalkovers,
+  repairHeightRestrictedPools,
   resolvePolicy,
   type PoolEntry,
   type PoolingCandidate,
@@ -116,6 +116,7 @@ export function drawCategory(args: {
   let resolved: ResolvedPolicy | null = null;
   let selected: PoolingCandidate | null = null;
   let heightFallbackMax: number | null = null;
+  let consolidatedEntries: ReadonlySet<string> | undefined;
   if (template.drawFormat === 'POOLED_SINGLE_ELIMINATION') {
     policy = rs.poolPolicies.find((p) => p.code === template.poolPolicyCode) ?? null;
     if (!policy) {
@@ -159,9 +160,8 @@ export function drawCategory(args: {
       template.discipline === 'KYORUGI' &&
       template.stream === 'SEMI_PRESTASI' &&
       template.dimensions.includes('WEIGHT_CLASS') &&
-      members[0]?.weightClassCode?.startsWith('-') &&
       policy.singleton.policy === 'WALKOVER_WITH_SUGGESTIONS'
-        ? repairHeightWalkovers(strict, resolved)
+        ? repairHeightRestrictedPools(strict, resolved)
         : null;
     const capped = cappedBeforeRepair ?? (repair?.candidate.search.workCapHit ? repair.candidate : null);
     if (capped) {
@@ -182,6 +182,7 @@ export function drawCategory(args: {
       selected = repair.candidate;
       ranked[0] = selected;
       heightFallbackMax = repair.heightMax;
+      consolidatedEntries = repair.consolidated;
     }
     const strictPolicy = resolved;
     out.candidates.push(
@@ -321,7 +322,9 @@ export function drawCategory(args: {
         });
         if (d.dimension === 'HEIGHT' && heightFallbackMax !== null && range > heightFallbackMax) {
           const reason = {
-            code: 'HEIGHT_LIMIT_RELAXED_FOR_WALKOVER',
+            code: pool.some((entry) => consolidatedEntries?.has(entry.id))
+              ? 'HEIGHT_LIMIT_RELAXED_TO_COMBINE_POOLS'
+              : 'HEIGHT_LIMIT_RELAXED_FOR_WALKOVER',
             params: { range, max: heightFallbackMax },
           };
           reasons.push(reason);
