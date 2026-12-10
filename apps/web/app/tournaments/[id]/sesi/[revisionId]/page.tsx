@@ -14,6 +14,7 @@ import { ReasonPrompt } from '../../../../../components/CommandFeedback';
 import { EntryMovementBadge } from '../../../../../components/EntryMovementBadge';
 import { ExportPanel } from '../../../../../components/ExportPanel';
 import { RevisionConflictBanner } from '../../../../../components/RevisionConflictBanner';
+import { ScheduleDrawActions } from '../../../../../components/ScheduleDrawActions';
 import {
   api,
   newIdempotencyKey,
@@ -379,7 +380,7 @@ function CategoryTable({
 }
 
 export default function SesiPage() {
-  const { revisionId } = useParams<{ id: string; revisionId: string }>();
+  const { id, revisionId } = useParams<{ id: string; revisionId: string }>();
   const searchParams = useSearchParams();
   const dayNumber = searchParams.get('dayNumber');
   const arenaCode = searchParams.get('arenaCode');
@@ -829,6 +830,10 @@ export default function SesiPage() {
         }}
         disabled={savingMatchId !== null || addingPool || mergeBusy || pending !== null || byeMerge !== null || resetting}
       />
+
+      {arena && role && role !== 'VIEWER' ? (
+        <ScheduleDrawActions actorId={actorId} tournamentId={id} {...arena} />
+      ) : null}
 
       {editable && role && role !== 'VIEWER' && poolCategories.length > 0 ? (
         <form

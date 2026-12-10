@@ -34,6 +34,7 @@ export interface ResolvedPolicy {
   readonly sizePenaltyFp: readonly number[];
   readonly dimensions: readonly Dimension[];
   readonly beltHard: { readonly bandOf: ReadonlyMap<number, string> } | null;
+  readonly kyorugiGeupByRank?: ReadonlyMap<number, number>;
   readonly bracketWeightPermille: number;
   readonly contingentWeightPermille: number;
   readonly tier1SlackFp: number;
@@ -42,6 +43,16 @@ export interface ResolvedPolicy {
 }
 
 const FIELD = { WEIGHT: 'weightG', HEIGHT: 'heightMm', BELT: 'beltRank' } as const;
+
+const KYORUGI_HEIGHT_MM: Readonly<Record<string, { ideal: number; max: number }>> = {
+  SENIOR: { ideal: 50, max: 70 },
+  JUNIOR: { ideal: 50, max: 70 },
+  CADET: { ideal: 40, max: 50 },
+  PRA_CADET: { ideal: 40, max: 40 },
+  PRA_CADET_A: { ideal: 40, max: 40 },
+  PRA_CADET_B: { ideal: 40, max: 40 },
+  PRA_CADET_C: { ideal: 40, max: 40 },
+};
 
 const VALUE: Readonly<Record<ToleranceDimension, (e: PoolEntry) => number | null>> = {
   WEIGHT: (e) => e.weightG,
@@ -64,14 +75,18 @@ export function resolvePolicy(
       policy.tolerances.find((x) => x.dimension === dim && x.ageDivisionCode === null);
     if (!t?.active) continue;
     if (dim === 'BELT' && policy.belt.policy !== 'SOFT') continue;
+    const heightDefault =
+      dim === 'HEIGHT' && policy.code === 'KYORUGI_SEMI_POOL' && t.max.status === 'UNSET'
+        ? KYORUGI_HEIGHT_MM[ageDivisionCode]
+        : undefined;
     dimensions.push({
       dimension: dim,
       field: FIELD[dim],
       value: VALUE[dim],
-      ideal: t.ideal,
+      ideal: heightDefault?.ideal ?? t.ideal,
       linearPermille: t.linearWeightPermille,
       overflowPermille: t.overflowWeightPermille,
-      max: t.max.status === 'SET' ? t.max.value : null,
+      max: t.max.status === 'SET' ? t.max.value : (heightDefault?.max ?? null),
     });
   }
   const order = policy.tolerances.map((t) => t.dimension);
@@ -85,6 +100,13 @@ export function resolvePolicy(
       for (const c of band.beltCodes) bandOf.set(rank.get(c) ?? -1, band.code);
     beltHard = { bandOf };
   }
+  const kyorugiGeupByRank = new Map<number, number>();
+  if (policy.code === 'KYORUGI_SEMI_POOL') {
+    for (const belt of rs.belts) {
+      const geup = /^GEUP_([3-9])$/.exec(belt.code)?.[1];
+      if (geup) kyorugiGeupByRank.set(belt.rank, Number(geup));
+    }
+  }
   const sizePenaltyFp = Array.from(
     { length: policy.poolMax + 1 },
     (_, k) => policy.sizePenaltyFp[String(k)] ?? 0,
@@ -96,6 +118,7 @@ export function resolvePolicy(
     sizePenaltyFp,
     dimensions,
     beltHard,
+    ...(kyorugiGeupByRank.size > 0 ? { kyorugiGeupByRank } : {}),
     bracketWeightPermille: policy.tiers.bracketWeightPermille,
     contingentWeightPermille: policy.tiers.contingentWeightPermille,
     tier1SlackFp: policy.tiers.tier1SlackFp,
@@ -203,6 +226,19 @@ export function minSameContingentRound1(counts: readonly number[], size: number)
   return Math.max(0, rest - realMatches);
 }
 
+function kyorugiBeltPenalty(lo: number, hi: number, geupByRank: ReadonlyMap<number, number>): number {
+  const first = geupByRank.get(lo);
+  const last = geupByRank.get(hi);
+  if (lo === hi || (first === undefined && last === undefined)) return 0;
+  if (first === undefined || last === undefined) return 3;
+  // Geup 7–6 is preferred across the band boundary.
+  const preferredGroup = (geup: number) => (geup >= 8 ? 0 : geup >= 6 ? 1 : 2);
+  if (preferredGroup(first) === preferredGroup(last)) return 0;
+  const firstInLowerBeltBand = first >= 7;
+  const lastInLowerBeltBand = last >= 7;
+  return firstInLowerBeltBand === lastInLowerBeltBand ? 2 : 3;
+}
+
 export function poolCost(members: readonly PoolEntry[], p: ResolvedPolicy): PoolCost {
   const k = members.length;
   let tier0 = k > p.poolMax ? 1 : 0;
@@ -223,7 +259,9 @@ export function poolCost(members: readonly PoolEntry[], p: ResolvedPolicy): Pool
     const range = k === 0 || lo === Infinity ? 0 : hi - lo;
     ranges.push(range);
     if (d.max !== null && range > d.max) tier0 += 1;
-    tier1 += deviationFp(range, d);
+    const beltPenalty =
+      d.dimension === 'BELT' && p.kyorugiGeupByRank ? kyorugiBeltPenalty(lo, hi, p.kyorugiGeupByRank) : 0;
+    tier1 += deviationFp(range, d) + beltPenalty * FP_SCALE;
   }
   if (p.beltHard) {
     const bands = new Set(

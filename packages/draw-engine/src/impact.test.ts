@@ -64,9 +64,9 @@ describe('evaluatePoolChange (AUD-005)', () => {
     expect(r.after.tier1Fp).toBeLessThan(r.before.tier1Fp);
   });
 
-  it('YELLOW HEIGHT_TOLERANCE_WORSENED when a pool leaves its 5 cm ideal', () => {
+  it('YELLOW HEIGHT_TOLERANCE_WORSENED between the Cadet ideal and maximum', () => {
     const a = [e({ heightMm: 1500 }), e({ heightMm: 1510 }), e({ heightMm: 1520 })];
-    const b = [e({ heightMm: 1800 }), e({ heightMm: 1810 }), e({ heightMm: 1820 })];
+    const b = [e({ heightMm: 1530 }), e({ heightMm: 1540 }), e({ heightMm: 1550 })];
     const { before, after } = swap(a, b, 0, 0);
     const r = evaluatePoolChange(before, after, KYORUGI);
     expect(r.level).toBe('YELLOW');
@@ -159,8 +159,8 @@ describe('evaluatePoolChange (AUD-005)', () => {
     expect(r.after.tier0).toBeGreaterThan(r.before.tier0);
   });
 
-  it('RED MAX_TOLERANCE_EXCEEDED only when a committee-SET maximum is newly exceeded', () => {
-    const strict = kyorugi((rs) => {
+  it('RED MAX_TOLERANCE_EXCEEDED when a swap exceeds the effective maximum', () => {
+    const higherCap = kyorugi((rs) => {
       const t = rs.poolPolicies
         .find((p) => p.code === 'KYORUGI_SEMI_POOL')
         ?.tolerances.find((x) => x.dimension === 'HEIGHT');
@@ -172,13 +172,12 @@ describe('evaluatePoolChange (AUD-005)', () => {
         } as never;
     });
     const a = [e({ heightMm: 1500 }), e({ heightMm: 1510 })];
-    const b = [e({ heightMm: 1700 }), e({ heightMm: 1710 })];
+    const b = [e({ heightMm: 1550 }), e({ heightMm: 1560 })];
     const { before, after } = swap(a, b, 0, 0);
-    const r = evaluatePoolChange(before, after, strict);
+    const r = evaluatePoolChange(before, after, KYORUGI);
     expect(r.level).toBe('RED');
     expect(r.hardViolations).toContain('MAX_TOLERANCE_EXCEEDED');
-    // With the maximum UNSET the very same change is only a soft degradation.
-    expect(evaluatePoolChange(before, after, KYORUGI).level).toBe('YELLOW');
+    expect(evaluatePoolChange(before, after, higherCap).level).toBe('YELLOW');
   });
 
   it('RED MEASURE_MISSING is raised only for a newly missing value, not one that merely moved', () => {

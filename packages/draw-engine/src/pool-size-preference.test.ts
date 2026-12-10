@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCandidates,
   dpPartition,
+  poolCost,
   rankCandidates,
   resolvePolicy,
   type PoolEntry,
@@ -54,6 +55,55 @@ function identicalEntries(n: number): PoolEntry[] {
     contingent: `K${i}`, // distinct contingents: never lets Tier 2/3 contingent-spread influence shape
   }));
 }
+
+it('prefers Kyorugi Geup combinations and still pools athletes across bands', () => {
+  const ranks = new Map(ruleSet.belts.map((belt) => [belt.code, belt.rank]));
+  const entries = (geups: number[]): PoolEntry[] =>
+    identicalEntries(geups.length).map((entry, index) => ({
+      ...entry,
+      beltRank: ranks.get(`GEUP_${geups[index]}`) ?? null,
+    }));
+  const score = (geups: number[]) => poolCost(entries(geups), KYORUGI).tier1;
+  expect(score([9, 8])).toBeLessThan(score([8, 7]));
+  expect(score([7, 6])).toBeLessThan(score([6, 5]));
+  expect(score([5, 4, 3])).toBeLessThan(score([7, 6, 5]));
+  expect(score([9, 8, 7])).toBeLessThan(score([8, 7, 6]));
+
+  const candidates = (geups: number[]) =>
+    rankCandidates(buildCandidates(entries(geups), KYORUGI, parseDrawSeed('42'), 'geup-test'));
+  expect(candidates([9, 9, 8, 7, 6, 6])[0]?.pools.map((pool) => pool.map(({ id }) => id))).toEqual([
+    ['e000', 'e001', 'e002'],
+    ['e003', 'e004', 'e005'],
+  ]);
+  const fallback = candidates([9, 7, 3])[0];
+  expect(fallback?.pools.map((pool) => pool.length)).toEqual([3]);
+  expect(fallback?.cost[0]).toBe(0);
+});
+
+it.each([
+  ['SENIOR', 70],
+  ['JUNIOR', 70],
+  ['CADET', 50],
+  ['PRA_CADET', 40],
+  ['PRA_CADET_A', 40],
+  ['PRA_CADET_B', 40],
+  ['PRA_CADET_C', 40],
+])('accepts the %s height cap of %i mm and splits athletes above it', (division, max) => {
+  const kyorugi =
+    ruleSet.poolPolicies.find((p) => p.code === 'KYORUGI_SEMI_POOL') ?? (ruleSet.poolPolicies[0] as never);
+  const resolved = resolvePolicy(ruleSet, kyorugi, division, { allowMissingMeasures: true });
+  const sizes = (spread: number) => {
+    const entries = identicalEntries(2).map((entry, index) => ({
+      ...entry,
+      heightMm: 1600 + index * spread,
+    }));
+    return rankCandidates(buildCandidates(entries, resolved, parseDrawSeed('42'), division))[0]?.pools.map(
+      (pool) => pool.length,
+    );
+  };
+  expect(sizes(max)).toEqual([2]);
+  expect(sizes(max + 1)).toEqual([1, 1]);
+});
 
 /** The pool selected by the full pipeline (DP + local search + candidate ranking) for `n` entries. */
 function selectedSizes(n: number): number[] {

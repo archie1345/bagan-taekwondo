@@ -77,6 +77,12 @@ export class ScheduleController {
     const dayNumber = num(b, 'dayNumber');
     const arenaCode = str(b, 'arenaCode');
     const seed = str(b, 'seed');
+    if (b['redraw'] !== undefined && typeof b['redraw'] !== 'boolean')
+      throw new ApiError('VALIDATION_ERROR', 'redraw must be a boolean');
+    const redraw = b['redraw'] === true;
+    if (redraw && actor.role === 'VIEWER')
+      throw new ApiError('FORBIDDEN_COMMAND', 'Akun penonton tidak dapat mengundi ulang bagan.');
+    const scheduleSlot = { dayNumber, arenaCode };
 
     const slotRows = await this.db.query<SlotRowDb>(
       `select se.stream, se.discipline, se.gender, se.age_division_code, se.weight_class_or_format
@@ -145,19 +151,31 @@ export class ScheduleController {
       throw new ApiError('VALIDATION_ERROR', message);
     }
 
-    // The scope must still match the selected arena, even when a caller reuses a seed.
-    const [existing] = await this.db.query<{ id: string }>(
-      `select id from draw_run
-       where tournament_id = $1 and seed = $2 and intake_snapshot_id = $3 and rule_set_id = $4
-         and kind = 'CANDIDATE' and scope @> $5::jsonb and scope <@ $5::jsonb
-         and (status = 'SAFE' or (status in ('QUEUED', 'RUNNING') and engine_version = $6))
-       order by requested_at desc limit 1`,
-      [id, seed, snapshotRow.id, ruleSetRow.id, JSON.stringify(scope), ENGINE_VERSION],
-    );
-    if (existing) return { drawRunId: existing.id, status: 'QUEUED', matchedCategoryCount: scope.length };
+    const result = await this.db.transaction(async (tx) => {
+      // Serialize the lookup and insert so retries with the same seed reuse one run.
+      await tx.query('select id from tournament where id = $1 for update', [id]);
+      const [existing] = await tx.query<{ id: string }>(
+        `select id from draw_run
+         where tournament_id = $1 and intake_snapshot_id = $3 and rule_set_id = $4
+           and kind = 'CANDIDATE' and scope @> $5::jsonb and scope <@ $5::jsonb
+           and status in ('SAFE', 'QUEUED', 'RUNNING') and engine_version = $6
+           and (params -> 'scheduleSlot' = $7::jsonb or (params -> 'scheduleSlot' is null and seed = $2))
+           and (not $8::boolean or seed = $2)
+         order by requested_at desc, id desc limit 1`,
+        [
+          id,
+          seed,
+          snapshotRow.id,
+          ruleSetRow.id,
+          JSON.stringify(scope),
+          ENGINE_VERSION,
+          JSON.stringify(scheduleSlot),
+          redraw,
+        ],
+      );
+      if (existing) return { drawRunId: existing.id, created: false };
 
-    const created = await this.db.transaction((tx) =>
-      createDrawRun(tx, {
+      const { drawRunId } = await createDrawRun(tx, {
         tournamentId: id,
         ruleSetId: ruleSetRow.id,
         ruleSetSnapshot: ruleSetRow.snapshot,
@@ -170,9 +188,11 @@ export class ScheduleController {
         assumptions: null,
         requestedBy: actor.userId,
         bypassDataIssues: true,
-      }),
-    );
-    await this.jobs.enqueueDrawRun(created.drawRunId);
-    return { drawRunId: created.drawRunId, status: 'QUEUED', matchedCategoryCount: scope.length };
+        scheduleSlot,
+      });
+      return { drawRunId, created: true };
+    });
+    if (result.created) await this.jobs.enqueueDrawRun(result.drawRunId);
+    return { drawRunId: result.drawRunId, status: 'QUEUED', matchedCategoryCount: scope.length };
   }
 }

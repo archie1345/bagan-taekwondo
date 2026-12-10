@@ -10,9 +10,8 @@ import type { DrawSeed, Fingerprint } from '@bagantkd/shared';
  * data: no Dates, no class instances, integer units only (ADR-0006). The same contract is
  * used by the worker, the API (predictive validation) and the draw simulator.
  */
-// 2026-12 Poomsae semi-prestasi pools now span Taeguk bands and apply proposal belt/weight/height
-// preferences; pool movement is assigned from the lowest geup belt in each pool.
-export const ENGINE_VERSION = '0.6.0';
+// Kyorugi semi-prestasi pooling caps height spread by age division.
+export const ENGINE_VERSION = '0.8.0';
 
 export const ENGINE_STAGES = [
   'normalizeEntries',

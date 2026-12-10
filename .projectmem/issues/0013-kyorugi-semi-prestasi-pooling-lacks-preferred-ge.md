@@ -1,0 +1,7 @@
+# #0013 Kyorugi Semi-Prestasi pooling lacks preferred Geup pairings and bands, and generated pools can have wide belt and height spreads.
+
+- 2026-12-10T11:03:54Z `issue`: Kyorugi Semi-Prestasi pooling lacks preferred Geup pairings and bands, and generated pools can have wide belt and height spreads. [packages/draw-engine/src/pooling.ts]
+- 2026-12-10T11:06:19Z `attempt`: Added soft preferred Geup scoring in poolCost. Typecheck passed, and the draw-engine suite reported two failures requiring triage. [packages/draw-engine/src/pooling.ts] (partial)
+- 2026-12-10T11:07:39Z `attempt`: Replaced equivalent-rank inflation with flat soft Geup penalties. All 35 focused and property tests passed, with zero gaps in the 400-case Kyorugi exhaustive comparison. [packages/draw-engine/src/pooling.ts] (worked)
+- 2026-12-10T11:08:06Z `fix`: Added soft Geup group costs for Kyorugi Semi-Prestasi and verified preferred pools plus a mixed 9/7/3 fallback. The full engine run had 112 passes, and the only failure reproduces with HEAD pooling code (UNSET maxima expected 4, got 6). [packages/draw-engine/src/pool-size-preference.test.ts:58]
+- 2026-12-10T11:10:13Z `attempt`: Added age-based height caps with stored-policy fallback and engine-version-aware arena reuse. Boundary cases passed; four existing tests assume uncapped heights or ignore pool shape before cost. [packages/draw-engine/src/pooling.ts] (partial)

@@ -544,7 +544,7 @@ export const api = {
   generateFromSchedule: (
     actorId: string,
     tournamentId: string,
-    body: { dayNumber: number; arenaCode: string; seed: string },
+    body: { dayNumber: number; arenaCode: string; seed: string; redraw?: boolean },
   ) =>
     post<{ drawRunId: string; status: 'QUEUED'; matchedCategoryCount: number }>(
       `/tournaments/${tournamentId}/draw-runs/from-schedule`,

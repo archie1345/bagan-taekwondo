@@ -37,6 +37,7 @@ export interface CreateDrawRunArgs {
   readonly assumptions: SimulationAssumptions | null;
   readonly requestedBy: string;
   readonly bypassDataIssues?: boolean;
+  readonly scheduleSlot?: { readonly dayNumber: number; readonly arenaCode: string };
 }
 
 /**
@@ -89,6 +90,7 @@ export async function createDrawRun(
         JSON.stringify({
           limits: DEFAULT_ENGINE_LIMITS,
           ...(bypassDataIssues ? { bypassDataIssues: true } : {}),
+          ...(args.scheduleSlot ? { scheduleSlot: args.scheduleSlot } : {}),
         }),
         args.assumptions === null ? null : JSON.stringify(args.assumptions),
         JSON.stringify(args.scope),

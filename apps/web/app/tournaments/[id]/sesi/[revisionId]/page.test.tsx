@@ -5,8 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, type SessionCategory } from '../../../../../lib/api';
 import SesiPage from './page';
 
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({
-  useParams: () => ({ revisionId: 'revision-1' }),
+  useParams: () => ({ id: 'tournament-1', revisionId: 'revision-1' }),
+  useRouter: () => ({ push }),
   useSearchParams: () => new URLSearchParams({ dayNumber: '2', arenaCode: 'A' }),
 }));
 vi.mock('../../../../../lib/dev-auth', () => ({
@@ -22,6 +24,7 @@ vi.mock('../../../../../lib/api', async (importOriginal) => {
       session: vi.fn(),
       addPool: vi.fn(),
       resetDraw: vi.fn(),
+      generateFromSchedule: vi.fn(),
       restoreEditorChange: vi.fn(),
       moveEntry: vi.fn(),
       setMatchDisplayNo: vi.fn(),
@@ -29,6 +32,36 @@ vi.mock('../../../../../lib/api', async (importOriginal) => {
       getExport: vi.fn(() => new Promise(() => {})),
     },
   };
+});
+
+it('redraws the current arena and opens the new run without an upload', async () => {
+  vi.mocked(api.revision).mockResolvedValue({ lifecycle: 'DRAFT', lock_version: 2 } as Awaited<
+    ReturnType<typeof api.revision>
+  >);
+  vi.mocked(api.session).mockResolvedValue([byeCategory('KYORUGI')]);
+  vi.mocked(api.generateFromSchedule)
+    .mockRejectedValueOnce(new Error('Koneksi terputus'))
+    .mockResolvedValueOnce({ drawRunId: 'new-run', status: 'QUEUED', matchedCategoryCount: 1 });
+  render(
+    <SWRConfig value={{ provider: () => new Map() }}>
+      <SesiPage />
+    </SWRConfig>,
+  );
+
+  const redraw = await screen.findByRole('button', { name: 'Undi Ulang Bagan' });
+  fireEvent.click(redraw);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Koneksi terputus');
+  fireEvent.click(redraw);
+  await waitFor(() =>
+    expect(push).toHaveBeenCalledWith('/tournaments/tournament-1/draws/new-run?dayNumber=2&arenaCode=A'),
+  );
+  const [first, retry] = vi.mocked(api.generateFromSchedule).mock.calls;
+  expect(first).toEqual([
+    'officer',
+    'tournament-1',
+    { dayNumber: 2, arenaCode: 'A', seed: expect.stringMatching(/^\d+$/), redraw: true },
+  ]);
+  expect(retry).toEqual(first);
 });
 
 function byeCategory(discipline: 'KYORUGI' | 'POOMSAE', id: string = discipline): SessionCategory {

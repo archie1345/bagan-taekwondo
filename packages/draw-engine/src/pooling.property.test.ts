@@ -32,11 +32,11 @@ const ruleSet = JSON.parse(
     'utf-8',
   ),
 ) as RuleSet;
-const policy = (code: string): ResolvedPolicy =>
+const policy = (code: string, division = 'CADET'): ResolvedPolicy =>
   resolvePolicy(
     ruleSet,
     ruleSet.poolPolicies.find((p) => p.code === code) ?? (ruleSet.poolPolicies[0] as never),
-    'CADET',
+    division,
   );
 const KYORUGI = policy('KYORUGI_SEMI_POOL');
 const POOMSAE = policy('POOMSAE_SEMI_POOL');
@@ -167,14 +167,22 @@ describe('strategies and optimization', () => {
         for (const c of cands) {
           expect(ids(c.pools)).toEqual(es.map((e) => e.id).sort());
           expect(c.pools.every((p) => p.length >= 1 && p.length <= KYORUGI.poolMax)).toBe(true);
+          expect(c.cost[0]).toBe(0);
           expect(c.tier1PhaseCost[1]).toBeLessThanOrEqual(c.dpCost[1]);
         }
         const ranked = rankCandidates(cands);
         for (let i = 1; i < ranked.length; i += 1) {
-          const [a, b] = [ranked[i - 1]?.cost ?? [0, 0, 0], ranked[i]?.cost ?? [0, 0, 0]];
-          expect(a[0] < b[0] || (a[0] === b[0] && (a[1] < b[1] || (a[1] === b[1] && a[2] <= b[2])))).toBe(
-            true,
-          );
+          const [a, b] = ranked.slice(i - 1, i + 1);
+          if (!a || !b) throw new Error('missing ranked candidate');
+          const order = [
+            a.cost[0] - b.cost[0],
+            a.sizeShape[0] - b.sizeShape[0],
+            a.sizeShape[1] - b.sizeShape[1],
+            a.cost[1] - b.cost[1],
+            a.cost[2] - b.cost[2],
+            a.spread - b.spread,
+          ];
+          expect(order.find((difference) => difference !== 0) ?? 0).toBeLessThanOrEqual(0);
         }
       }),
       { numRuns: 100 },
@@ -270,10 +278,10 @@ describe('exhaustive pooling comparison, n ≤ 10 (ACCEPTANCE §4)', () => {
    * the exhaustive optimum in a few percent of cases (a 3-pool exchange is outside its moves).
    * The bound below is a regression guard; the exact figures are reported in PHASE3 docs.
    */
-  it('Tier-1 heuristic vs exhaustive optimum on 400 random categories per policy', () => {
+  it('Tier-1 heuristic vs exhaustive optimum on 400 random categories per policy without age caps', () => {
     const report: Record<string, { cases: number; gaps: number; maxRelGapPct: number }> = {};
     for (const [name, p] of [
-      ['KYORUGI_SEMI_POOL', KYORUGI],
+      ['KYORUGI_SEMI_POOL', policy('KYORUGI_SEMI_POOL', '')],
       ['POOMSAE_SEMI_POOL', POOMSAE],
     ] as const) {
       const rng = Prng.fromSeed(parseDrawSeed('7'), name);
@@ -288,11 +296,11 @@ describe('exhaustive pooling comparison, n ≤ 10 (ACCEPTANCE §4)', () => {
           beltRank: 1 + rng.nextBelow(7),
           contingent: `K${rng.nextBelow(3)}`,
         }));
+        // exhaustivePartition's tuple is [tier0, singleton, twoPerson, tier1, tier2] (2026-09
+        // pool-size preference, matching dpPartition's own priority order) -- tier1 moved to index 3.
         const heuristic = Math.min(
           ...buildCandidates(es, p, parseDrawSeed(String(c)), `c${c}`).map((x) => x.tier1PhaseCost[1]),
         );
-        // exhaustivePartition's tuple is [tier0, singleton, twoPerson, tier1, tier2] (2026-09
-        // pool-size preference, matching dpPartition's own priority order) -- tier1 moved to index 3.
         const optimum = exhaustivePartition(es, p).best[3];
         expect(heuristic).toBeGreaterThanOrEqual(optimum);
         if (heuristic > optimum) {

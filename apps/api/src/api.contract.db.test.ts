@@ -10,7 +10,7 @@ import { newArena, newTournament } from '@bagantkd/db/testing/seed';
 import { ENGINE_VERSION, runDraw } from '@bagantkd/draw-engine';
 import { runIntake } from '@bagantkd/intake';
 import type { RuleSet } from '@bagantkd/rules';
-import { parseDrawSeed } from '@bagantkd/shared';
+import { categoryKeyDims, parseDrawSeed } from '@bagantkd/shared';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -354,5 +354,55 @@ describe.skipIf(!adminUrl)('API contract — postgres', () => {
       .send({});
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('redraws a scheduled arena from its saved intake and opens the latest run', async () => {
+    const { executeDrawRun } = await import('@bagantkd/db');
+    const categoryKey = readyScope.find((key) => categoryKeyDims(key).get('STREAM') === 'SEMI_PRESTASI');
+    if (!categoryKey) throw new Error('expected a ready Semi-Prestasi category');
+    const dims = categoryKeyDims(categoryKey);
+    await db.query(
+      `insert into schedule_entry (tournament_id, day_number, date, arena_id, order_index, stream, discipline, gender, age_division_code, weight_class_or_format)
+       values ($1, 1, '2026-09-18', (select id from arena where tournament_id = $1 and code = 'A'), 0, $2, $3, $4, $5, $6)`,
+      [
+        tournament,
+        'SEMI_PRESTASI',
+        dims.get('DISCIPLINE'),
+        dims.get('GENDER'),
+        dims.get('AGE_DIVISION'),
+        dims.get('WEIGHT_CLASS') ?? dims.get('FORMAT'),
+      ],
+    );
+    const generate = (seed: string, redraw = false, actor = officer) =>
+      request(server)
+        .post(`/tournaments/${tournament}/draw-runs/from-schedule`)
+        .set('x-actor-id', actor)
+        .send({ dayNumber: 1, arenaCode: 'A', seed, redraw });
+    const first = await generate('101');
+    expect(first.status).toBe(201);
+    const original = await executeDrawRun(db, first.body.drawRunId);
+    expect(original.output?.status).toBe('SAFE');
+
+    const [redrawn, retry] = await Promise.all([generate('102', true), generate('102', true)]);
+    expect(redrawn.status).toBe(201);
+    expect(retry.body.drawRunId).toBe(redrawn.body.drawRunId);
+    expect(redrawn.body.drawRunId).not.toBe(first.body.drawRunId);
+    const latest = await generate('101');
+    expect(latest.body.drawRunId).toBe(redrawn.body.drawRunId);
+    expect((await generate('103', true, viewer)).status).toBe(403);
+
+    expect(
+      await db.query(`select intake_snapshot_id, scope from draw_run where id = $1`, [
+        redrawn.body.drawRunId,
+      ]),
+    ).toEqual([{ intake_snapshot_id: snapshotId, scope: [categoryKey] }]);
+    const updated = await executeDrawRun(db, redrawn.body.drawRunId);
+    expect(updated.output?.status).toBe('SAFE');
+    expect(
+      await db.query('select id from draw_revision where draw_run_id in ($1, $2)', [
+        first.body.drawRunId,
+        redrawn.body.drawRunId,
+      ]),
+    ).toHaveLength(2);
   });
 });
