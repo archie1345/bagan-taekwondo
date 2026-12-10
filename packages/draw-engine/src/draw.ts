@@ -8,6 +8,7 @@ import {
   buildCandidates,
   poolCost,
   rankCandidates,
+  repairHeightWalkovers,
   resolvePolicy,
   type PoolEntry,
   type PoolingCandidate,
@@ -114,6 +115,7 @@ export function drawCategory(args: {
   let policy: PoolPolicy | null = null;
   let resolved: ResolvedPolicy | null = null;
   let selected: PoolingCandidate | null = null;
+  let heightFallbackMax: number | null = null;
   if (template.drawFormat === 'POOLED_SINGLE_ELIMINATION') {
     policy = rs.poolPolicies.find((p) => p.code === template.poolPolicyCode) ?? null;
     if (!policy) {
@@ -148,7 +150,20 @@ export function drawCategory(args: {
       key,
       args.limits.maxWorkPerCandidate,
     );
-    const capped = built.find((c) => c.search.workCapHit);
+    const cappedBeforeRepair = built.find((c) => c.search.workCapHit);
+    const ranked = rankCandidates(built);
+    const strict = ranked[0];
+    const repair =
+      !cappedBeforeRepair &&
+      strict &&
+      template.discipline === 'KYORUGI' &&
+      template.stream === 'SEMI_PRESTASI' &&
+      template.dimensions.includes('WEIGHT_CLASS') &&
+      members[0]?.weightClassCode?.startsWith('-') &&
+      policy.singleton.policy === 'WALKOVER_WITH_SUGGESTIONS'
+        ? repairHeightWalkovers(strict, resolved)
+        : null;
+    const capped = cappedBeforeRepair ?? (repair?.candidate.search.workCapHit ? repair.candidate : null);
     if (capped) {
       out.blocked.push({
         code: 'RESOURCE_LIMIT_EXCEEDED',
@@ -162,11 +177,19 @@ export function drawCategory(args: {
       });
       return out;
     }
-    const ranked = rankCandidates(built);
     selected = ranked[0] ?? null;
+    if (repair) {
+      selected = repair.candidate;
+      ranked[0] = selected;
+      heightFallbackMax = repair.heightMax;
+    }
+    const strictPolicy = resolved;
     out.candidates.push(
-      ...ranked.map((c, i) => candidateResult(c, i + 1, ranked, resolved as ResolvedPolicy)),
+      ...ranked.map((c, i) =>
+        candidateResult(c, i + 1, ranked, i === 0 && repair ? repair.policy : strictPolicy),
+      ),
     );
+    if (repair) resolved = repair.policy;
     const withinPoolMax =
       selected !== null && selected.pools.every((pool) => pool.length <= (policy?.poolMax ?? Infinity));
     if (!selected || (selected.cost[0] > 0 && !(bypass && withinPoolMax))) {
@@ -296,6 +319,14 @@ export function drawCategory(args: {
           code: 'POOL_RANGE',
           params: { dimension: d.dimension, range, ideal: d.ideal, withinIdeal: range <= d.ideal },
         });
+        if (d.dimension === 'HEIGHT' && heightFallbackMax !== null && range > heightFallbackMax) {
+          const reason = {
+            code: 'HEIGHT_LIMIT_RELAXED_FOR_WALKOVER',
+            params: { range, max: heightFallbackMax },
+          };
+          reasons.push(reason);
+          out.findings.push({ ...reason, level: 'WARNING', subject: poolUid });
+        }
       });
       reasons.push(...closureReasons(pool, partition, idx, resolved, members.length));
       if (pool.length >= 2 && contingents.size > 1) {

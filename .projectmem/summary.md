@@ -44,12 +44,14 @@ Deterministic, auditable, explainable draw system for Taekwondo tournaments (pre
 - Kyorugi Semi-Prestasi prefers Geup 9–8, 7–6, and 5–4–3. Other pairings within Geup 9–7 or 6–3 receive a smaller soft cost than cross-band or out-of-range mixes. Weight and height scoring still apply. [packages/draw-engine/src/pooling.ts]
 - Default Kyorugi Semi-Prestasi height spread targets/caps are 50/70 mm for Senior and Junior, 40/50 mm for Cadet, and 40/40 mm for all Pra Cadet divisions. The draw engine applies defaults to stored policies whose effective height maximum is UNSET. [packages/draw-engine/src/pooling.ts]
 - Redraw uses the latest stored intake and active rules for the selected arena/day, creates a separate draft, and forwards the new run to the waiting page. Schedule runs store slot identity in draw_run.params so Lihat Bagan opens the latest usable draw and legacy deterministic seeds remain readable. [apps/api/src/tournament/schedule.controller.ts]
+- Kyorugi Semi-Prestasi under classes may exceed the default height cap to prevent a walkover. Apply fallback after strict pooling, prefer the smallest height overage, and preserve explicit rule-set maxima and other hard rules. [packages/draw-engine/src/draw.ts]
 
 ## Notes
 - feat(bracket): diagonal funnel connector instead of a right-angle elbow
 - feat(session): filter the web bagan view to one arena/day slot, matching the PDF export
 - style: trim redundant sesi intro text, enlarge slot label, widen PDF name/contingent columns
 - feat(bracket): collapse a bye pairing to a single row, add a Simpan confirmation button
+- Verified height fallback in draw.test.ts against a full pool and a different under class; Arena D saved-data simulation reduced walkovers from 28 to 10, with 12 height exceptions. Local API and worker restarted on engine 0.9.0. [packages/draw-engine/src/draw.test.ts]
 
 ## Key files
 - `apps/web/components/BracketView.tsx`

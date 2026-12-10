@@ -160,6 +160,55 @@ describe('draw stages 5–14', () => {
     expect(ruleSet.poolPolicies.every((p) => p.tolerances.every((t) => t.max.status === 'UNSET'))).toBe(true);
   });
 
+  it('gives a height-stranded under-class athlete the nearest opponent without crossing classes', () => {
+    const base = entries.find((e) => e.weightClassCode === '-37' && e.ageDivisionCode === 'CADET');
+    if (!base?.categoryKey || !base.members[0]) throw new Error('expected Cadet -37 fixture');
+    const member = base.members[0];
+    const under = [1550, 1560, 1570, 1580, 1660].map((heightMm, index) => ({
+      ...base,
+      entryId: `under-${index}`,
+      members: [{ ...member, heightMm }],
+    }));
+    const otherClass = {
+      ...base,
+      entryId: 'other-class',
+      weightClassCode: '-41',
+      categoryKey: base.categoryKey.replace('WEIGHT_CLASS=-37', 'WEIGHT_CLASS=-41'),
+      members: [{ ...member, heightMm: 1661 }],
+    };
+    const draw = runDraw(input([...under, otherClass]));
+    expect(draw.status).toBe('SAFE');
+    const pools = draw.categories.find((c) => c.categoryKey === base.categoryKey)?.pools ?? [];
+    const repaired = pools.find((pool) => pool.entryIds.includes('under-4'));
+    expect([...(repaired?.entryIds ?? [])].sort()).toEqual(['under-3', 'under-4']);
+    expect(repaired?.metrics['rangeHEIGHT']).toBe(80);
+    expect(draw.quality.findings).toContainEqual(
+      expect.objectContaining({
+        code: 'HEIGHT_LIMIT_RELAXED_FOR_WALKOVER',
+        params: { range: 80, max: 50 },
+      }),
+    );
+    expect(pools.map((pool) => pool.entryIds.length).sort()).toEqual([2, 3]);
+    expect(draw.categories.find((c) => c.categoryKey === otherClass.categoryKey)?.pools[0]?.isWalkover).toBe(
+      true,
+    );
+
+    const strict = runDraw(
+      input(under, {
+        assumptions: {
+          maxTolerances: [
+            { policyCode: 'KYORUGI_SEMI_POOL', dimension: 'HEIGHT', ageDivisionCode: null, value: 50 },
+          ],
+        },
+      }),
+    );
+    expect(strict.categories[0]?.pools.find((pool) => pool.entryIds.includes('under-4'))?.isWalkover).toBe(
+      true,
+    );
+    const withinLimit = runDraw(input(under.slice(0, 4)));
+    expect(withinLimit.categories[0]?.pools.map((pool) => pool.entryIds.length)).toEqual([4]);
+  });
+
   it('is deterministic: the same input and seed replay to the same output fingerprint; another seed may differ only in ties', () => {
     const scope = readyScope(out);
     const a = runDraw(input(entries, { scope }));

@@ -10,8 +10,8 @@ import type { DrawSeed, Fingerprint } from '@bagantkd/shared';
  * data: no Dates, no class instances, integer units only (ADR-0006). The same contract is
  * used by the worker, the API (predictive validation) and the draw simulator.
  */
-// Kyorugi semi-prestasi pooling caps height spread by age division.
-export const ENGINE_VERSION = '0.8.0';
+// Kyorugi Semi-Prestasi can relax default height caps to prevent under-class walkovers.
+export const ENGINE_VERSION = '0.9.0';
 
 export const ENGINE_STAGES = [
   'normalizeEntries',

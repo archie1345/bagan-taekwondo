@@ -24,6 +24,7 @@ interface Dimension {
   readonly overflowPermille: number;
   /** A SET maximum tolerance; null when UNSET or NONE. */
   readonly max: number | null;
+  readonly allowWalkoverFallback?: boolean;
 }
 
 /** The pool policy resolved for one category (tolerance overrides for its age division applied). */
@@ -87,6 +88,7 @@ export function resolvePolicy(
       linearPermille: t.linearWeightPermille,
       overflowPermille: t.overflowWeightPermille,
       max: t.max.status === 'SET' ? t.max.value : (heightDefault?.max ?? null),
+      ...(heightDefault ? { allowWalkoverFallback: true } : {}),
     });
   }
   const order = policy.tolerances.map((t) => t.dimension);
@@ -872,6 +874,97 @@ export function canonicalPools(pools: readonly (readonly PoolEntry[])[], p: Reso
     }
     return compareStrings(x[0]?.id ?? '', y[0]?.id ?? '');
   });
+}
+
+/** Fill walkovers after the strict draw, touching only the singleton and its chosen pool. */
+export function repairHeightWalkovers(
+  candidate: PoolingCandidate,
+  policy: ResolvedPolicy,
+): { candidate: PoolingCandidate; policy: ResolvedPolicy; heightMax: number } | null {
+  if (candidate.cost[0] !== 0 || candidate.sizeShape[0] === 0 || candidate.pools.length < 2) return null;
+  const heightIndex = policy.dimensions.findIndex((d) => d.dimension === 'HEIGHT' && d.allowWalkoverFallback);
+  const heightMax = policy.dimensions[heightIndex]?.max;
+  if (heightMax == null) return null;
+  const relaxed = {
+    ...policy,
+    dimensions: policy.dimensions.map((d, i) => (i === heightIndex ? { ...d, max: null } : d)),
+  };
+  const pools = candidate.pools.map((pool) => [...pool]);
+  const search = { ...candidate.search };
+  const overage = (cost: PoolCost) => Math.max(0, (cost.ranges[heightIndex] ?? 0) - heightMax);
+  let repaired = false;
+  for (const [sourceIndex, source] of pools.entries()) {
+    const athlete = source[0];
+    if (source.length !== 1 || !athlete) continue;
+    let best:
+      | {
+          index: number;
+          source: PoolEntry[];
+          target: PoolEntry[];
+          heightCost: number;
+          otherCost: number;
+        }
+      | undefined;
+    for (const [index, target] of pools.entries()) {
+      if (index === sourceIndex || target.length === 0) continue;
+      if (search.work >= search.workCap) {
+        search.workCapHit = true;
+        return { candidate: { ...candidate, search }, policy: relaxed, heightMax };
+      }
+      search.work += 1;
+      const before = poolCost(target, relaxed);
+      const consider = (newSource: PoolEntry[], newTarget: PoolEntry[]) => {
+        if (search.work + 2 > search.workCap) {
+          search.workCapHit = true;
+          return;
+        }
+        search.work += 2;
+        search.evaluated += 1;
+        const a = poolCost(newSource, relaxed);
+        const b = poolCost(newTarget, relaxed);
+        if (a.tier0 + b.tier0 > 0) return;
+        const heightCost = overage(a) + overage(b) - overage(before);
+        const otherCost = a.tier1 + b.tier1 - before.tier1;
+        if (
+          !best ||
+          heightCost < best.heightCost ||
+          (heightCost === best.heightCost && otherCost < best.otherCost)
+        )
+          best = { index, source: newSource, target: newTarget, heightCost, otherCost };
+      };
+      if (target.length < policy.poolMax) consider([], [...target, athlete]);
+      if (target.length >= 3) {
+        for (const opponent of target)
+          consider(
+            [athlete, opponent],
+            target.filter((entry) => entry !== opponent),
+          );
+      }
+      if (search.workCapHit) return { candidate: { ...candidate, search }, policy: relaxed, heightMax };
+    }
+    if (!best) continue;
+    pools[sourceIndex] = best.source;
+    pools[best.index] = best.target;
+    search.accepted += 1;
+    repaired = true;
+  }
+  if (!repaired) return null;
+  const ordered = canonicalPools(
+    pools.filter((pool) => pool.length > 0),
+    relaxed,
+  );
+  return {
+    candidate: {
+      ...candidate,
+      pools: ordered,
+      cost: sumCosts(ordered, relaxed),
+      sizeShape: sumSizeShape(ordered, relaxed),
+      spread: sumSpread(ordered, relaxed),
+      search,
+    },
+    policy: relaxed,
+    heightMax,
+  };
 }
 
 export function buildCandidates(
