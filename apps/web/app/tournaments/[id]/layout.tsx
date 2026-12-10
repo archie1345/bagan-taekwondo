@@ -46,7 +46,9 @@ export default function TournamentLayout({ children }: { children: ReactNode }) 
   // once we know the real code -- so the address bar always settles on the readable form.
   useEffect(() => {
     if (tournament && tournament.code && tournament.code !== params.id) {
-      router.replace(pathname.replace(params.id, tournament.code));
+      router.replace(
+        pathname.replace(params.id, tournament.code) + window.location.search + window.location.hash,
+      );
     }
   }, [tournament, params.id, pathname, router]);
 

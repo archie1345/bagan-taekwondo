@@ -21,6 +21,9 @@ const atLeast = (role: Role, min: Role): boolean => RANK[role] >= RANK[min];
 const OFFICER_COMMANDS: ReadonlySet<DrawCommandType> = new Set([
   'MOVE_ENTRY',
   'SWAP_ENTRIES',
+  'ADD_POOL',
+  'RESET_DRAW',
+  'RESTORE_EDITOR_CHANGE',
   'MOVE_POOL',
   'ADD_ENTRY',
   'REMOVE_ENTRY',

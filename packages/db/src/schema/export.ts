@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, integer, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, integer, jsonb, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 import { id, nowTs, tstz } from './columns.js';
 import {
@@ -53,6 +53,7 @@ export const exportArtifact = pgTable(
      */
     sourceFingerprint: text('source_fingerprint').notNull(),
     parametersFingerprint: text('parameters_fingerprint').notNull(),
+    sessionOptions: jsonb('session_options'),
     outputFingerprint: text('output_fingerprint'),
     fileSha256: text('file_sha256'),
     engineVersion: text('engine_version').notNull(),

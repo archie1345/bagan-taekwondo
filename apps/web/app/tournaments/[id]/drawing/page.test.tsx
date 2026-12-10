@@ -39,6 +39,7 @@ const preflight = (over: Partial<DrawPreflight> = {}): DrawPreflight => ({
 });
 
 const run = (over: Partial<DrawRun> = {}): DrawRun => ({
+  revision_id: null,
   id: 'run-1',
   tournament_id: 't1',
   rule_set_id: 'rs1',

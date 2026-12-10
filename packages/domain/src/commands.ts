@@ -22,8 +22,18 @@ export type DrawCommand =
       readonly entryId: string;
       readonly toPoolUid: string;
       readonly toSlot: number | null;
+      readonly mergeBye?: true;
+      readonly splitBye?: true;
+      readonly changeWeightClass?: true;
     })
   | (CommandBase & { readonly type: 'SWAP_ENTRIES'; readonly entryA: string; readonly entryB: string })
+  | (CommandBase & { readonly type: 'ADD_POOL'; readonly categoryId: string })
+  | (CommandBase & { readonly type: 'RESET_DRAW' })
+  | (CommandBase & {
+      readonly type: 'RESTORE_EDITOR_CHANGE';
+      readonly commandId: string;
+      readonly direction: 'UNDO' | 'REDO';
+    })
   | (CommandBase & {
       readonly type: 'MOVE_POOL';
       readonly poolUid: string;

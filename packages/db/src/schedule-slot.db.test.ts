@@ -21,9 +21,7 @@ import { testBackends, type TestDb } from './testing/test-db.js';
  * schedule_entry row matching one of the run's own READY categories.
  */
 const root = (p: string) => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
-const ruleSet = JSON.parse(
-  readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8'),
-) as RuleSet;
+const ruleSet = JSON.parse(readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8')) as RuleSet;
 const csv = readFileSync(root('fixtures/intake/dirty-cases.csv'));
 
 for (const backend of testBackends()) {
@@ -113,7 +111,9 @@ for (const backend of testBackends()) {
     });
 
     it("finds the arena/day slot once one of the run's categories is scheduled there, in the sheet's own row order", async () => {
-      const ready = expected.categories.filter((c) => c.readiness === 'READY');
+      const ready = expected.categories.filter(
+        (c) => c.readiness === 'READY' && c.templateCode.endsWith('_SEMI_PRESTASI'),
+      );
       const first = ready[0];
       const second = ready[1];
       if (!first || !second) throw new Error('need at least 2 READY categories for this fixture');
@@ -153,7 +153,9 @@ for (const backend of testBackends()) {
     });
 
     it('still finds the slot when the sheet\'s own weight-class cell is not yet canonical -- a Unicode minus or a spreadsheet "=+NN" leftover, exactly as the real "Jadwal FIX" tab writes it (never normalized at SPS import, unlike a category\'s own WEIGHT_CLASS dimension)', async () => {
-      const ready = expected.categories.filter((c) => c.readiness === 'READY');
+      const ready = expected.categories.filter(
+        (c) => c.readiness === 'READY' && c.templateCode.endsWith('_SEMI_PRESTASI'),
+      );
       // Excludes the categories the previous test already scheduled (day 1): reusing one of those
       // would give this category TWO schedule_entry candidates (the earlier canonical one and this
       // test's non-canonical one), and the canonical one would win the search first -- masking

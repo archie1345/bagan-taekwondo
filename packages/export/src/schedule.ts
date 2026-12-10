@@ -9,10 +9,12 @@ import type { ExportCategory } from './model.js';
  * document falls back to its generic title rather than fabricating a session.
  */
 export interface ScheduleCategoryKey {
+  readonly stream?: string;
   readonly discipline: string;
   readonly gender: string;
   readonly ageDivisionCode: string | null;
   readonly weightClassCode: string | null;
+  readonly format?: string;
 }
 
 export interface ScheduleSlot {
@@ -26,13 +28,22 @@ export interface ScheduleSlot {
   readonly categories: readonly ScheduleCategoryKey[];
 }
 
+export interface SessionExportOptions {
+  readonly arena?: { readonly dayNumber: number; readonly arenaCode: string };
+  readonly includeByeNumbers: boolean;
+  readonly poolOrder?: readonly string[];
+}
+
 export type Schedule = readonly ScheduleSlot[];
 
 const matches = (a: ScheduleCategoryKey, c: ExportCategory): boolean =>
+  (a.stream === undefined || a.stream === c.stream) &&
   a.discipline === c.discipline &&
   a.gender === c.gender &&
   a.ageDivisionCode === c.ageDivisionCode &&
-  a.weightClassCode === c.weightClassCode;
+  (a.discipline === 'KYORUGI'
+    ? a.weightClassCode === c.weightClassCode
+    : (a.format ?? a.weightClassCode ?? c.format) === c.format);
 
 /**
  * The arena/day slot a category is scheduled in, or `null` when the schedule doesn't mention it (an

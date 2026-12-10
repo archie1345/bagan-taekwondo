@@ -97,3 +97,13 @@ export function compareCategoriesByWeightClass(
 
   return a.categoryKey < b.categoryKey ? -1 : a.categoryKey > b.categoryKey ? 1 : 0;
 }
+/** Use the pool's Taeguk assignment, which may be absent on older draws. */
+export function poomsaePoolMovement(
+  categoryMovement: string | null,
+  explanation: readonly { readonly code?: string; readonly params?: Readonly<Record<string, unknown>> }[],
+): string | null {
+  const movement = explanation.find((reason) => reason.code === 'POOMSAE_MOVEMENT_ASSIGNED')?.params?.[
+    'movement'
+  ];
+  return typeof movement === 'string' ? movement : categoryMovement;
+}

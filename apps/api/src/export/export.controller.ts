@@ -19,6 +19,7 @@ import {
   computeSourceFingerprint,
   exportTemplateVersionFor,
   type ArtifactStorage,
+  type SessionExportOptions,
 } from '@bagantkd/export';
 import { Body, Controller, Get, Inject, Param, Post, Res, UseGuards } from '@nestjs/common';
 
@@ -29,7 +30,7 @@ import { TournamentScope } from '../auth/tournament-scope.decorator';
 import { DB } from '../db/db.module';
 import { ApiError } from '../errors/api-error';
 import { JOB_QUEUE, type JobQueue } from '../jobs/job-queue.module';
-import { body, oneOf, strOrNull } from '../validation';
+import { body, num, oneOf, str, strOrNull } from '../validation';
 import { EXPORT_STORAGE } from './export-storage.module';
 
 interface RevisionRow {
@@ -39,6 +40,7 @@ interface RevisionRow {
   readonly revision_no: number;
   readonly lifecycle: string;
   readonly content_fingerprint: string | null;
+  readonly lock_version: number;
 }
 
 /** Never exposes the internal storage key or draw_run_id — those are implementation metadata, not client-facing identity. */
@@ -107,7 +109,7 @@ export class ExportController {
     }
 
     const [revision] = await this.db.query<RevisionRow>(
-      `select id, tournament_id, draw_run_id, revision_no, lifecycle, content_fingerprint
+      `select id, tournament_id, draw_run_id, revision_no, lifecycle, content_fingerprint, lock_version
        from draw_revision where id = $1`,
       [revisionId],
     );
@@ -118,6 +120,38 @@ export class ExportController {
     }
 
     const scopeType = exportScopeFor(exportType, categoryId !== null);
+    let sessionOptions: SessionExportOptions | undefined;
+    if (b['sessionOptions'] !== undefined) {
+      if (scopeType !== 'REVISION' || !isSemiPrestasiOnlyExport(exportType))
+        throw new ApiError('VALIDATION_ERROR', 'sessionOptions require an arena sheet');
+      const options = body(b['sessionOptions']);
+      const includeByeNumbers = options['includeByeNumbers'];
+      if (typeof includeByeNumbers !== 'boolean')
+        throw new ApiError('VALIDATION_ERROR', 'includeByeNumbers must be a boolean');
+      const poolOrder: unknown = options['poolOrder'];
+      if (
+        poolOrder !== undefined &&
+        (!Array.isArray(poolOrder) ||
+          poolOrder.length > 10000 ||
+          poolOrder.some((id: unknown) => typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) ||
+          new Set(poolOrder).size !== poolOrder.length)
+      ) {
+        throw new ApiError('VALIDATION_ERROR', 'poolOrder must list distinct pool UIDs');
+      }
+      const order = poolOrder === undefined ? {} : { poolOrder: poolOrder as readonly string[] };
+      if (options['arena'] === undefined) {
+        sessionOptions = { includeByeNumbers, ...order };
+      } else {
+        const arena = body(options['arena']);
+        const dayNumber = num(arena, 'dayNumber');
+        if (dayNumber < 1) throw new ApiError('VALIDATION_ERROR', 'dayNumber must be positive');
+        sessionOptions = {
+          includeByeNumbers,
+          ...order,
+          arena: { dayNumber, arenaCode: str(arena, 'arenaCode') },
+        };
+      }
+    }
     if (scopeType === 'CATEGORY') {
       if (!categoryId) throw new ApiError('VALIDATION_ERROR', 'categoryId is required for this export type');
       const [row] = await this.db.query<{ id: string; stream: string }>(
@@ -157,6 +191,7 @@ export class ExportController {
     const sourceFingerprint = computeSourceFingerprint({
       revisionId,
       contentFingerprint: revision.content_fingerprint,
+      lockVersion: revision.lock_version,
       scopeType,
       categoryId: scopeType === 'CATEGORY' ? categoryId : null,
       poolId: scopeType === 'POOL' ? poolId : null,
@@ -167,6 +202,7 @@ export class ExportController {
       mode,
       locale: 'id',
       templateVersion,
+      ...(sessionOptions ? { sessionOptions } : {}),
     });
 
     const { exportId } = await this.db.transaction((tx) =>
@@ -185,6 +221,7 @@ export class ExportController {
         parametersFingerprint,
         engineVersion: run?.engine_version ?? 'unknown',
         templateVersion,
+        ...(sessionOptions ? { sessionOptions } : {}),
         requestedBy: actor.userId,
       }),
     );

@@ -241,6 +241,7 @@ async function persistRevisionContent(
     categoryIdByKey: ReadonlyMap<string, string>;
     entryDbIdByExternalRef: ReadonlyMap<string, string>;
     entryByEngineId: ReadonlyMap<string, SnapshotEntry>;
+    reset?: true;
   },
 ): Promise<void> {
   const dbEntryId = (engineEntryId: string): string | null => {
@@ -254,7 +255,10 @@ async function persistRevisionContent(
     for (const p of c.pools) {
       const pool = one(
         await tx.query<{ id: string }>(
-          `insert into pool (revision_id, pool_uid, category_id, ordinal, is_walkover, metrics, explanation) values ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb) returning id`,
+          `insert into pool (revision_id, pool_uid, category_id, ordinal, is_walkover, metrics, explanation)
+           values ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)
+           ${args.reset ? 'on conflict (revision_id, pool_uid) do update set is_walkover = excluded.is_walkover, metrics = excluded.metrics, explanation = excluded.explanation' : ''}
+           returning id`,
           [
             args.revisionId,
             p.poolUid,
@@ -329,6 +333,85 @@ async function persistRevisionContent(
   }
 }
 
+function replayDraw(run: DrawRunRow, entries: readonly SnapshotEntry[]): EngineOutput {
+  return runDraw({
+    engineVersion: run.engine_version,
+    purpose: run.kind === 'CANDIDATE' ? 'CANDIDATE' : 'SIMULATION',
+    seed: parseDrawSeed(run.seed),
+    ruleSet: run.rules_snapshot,
+    entries,
+    scope: run.scope,
+    assumptions: run.assumptions,
+    ...(run.params?.bypassDataIssues === true ? { bypassDataIssues: true } : {}),
+  });
+}
+
+/** Restore the exact original engine result after the caller locks the draft. */
+export async function restoreOriginalDraw(
+  tx: SqlExecutor,
+  revisionId: string,
+  drawRunId: string,
+): Promise<string | null> {
+  const [run] = await tx.query<DrawRunRow & { entries: SnapshotEntry[]; output_fingerprint: string }>(
+    `select r.*, s.content->'entries' as entries
+     from draw_run r join intake_snapshot s on s.id = r.intake_snapshot_id
+     where r.id = $1 and r.status = 'SAFE'`,
+    [drawRunId],
+  );
+  if (!run) return 'Hasil undian awal tidak tersedia.';
+  const out = replayDraw(run, run.entries);
+  if (out.status !== 'SAFE' || out.fingerprints.output !== run.output_fingerprint)
+    return 'Hasil undian awal tidak dapat direproduksi dengan versi mesin saat ini.';
+
+  const categories = await tx.query<{ id: string; category_key: string }>(
+    `select c.id, c.category_key from draw_run_category rc
+     join category c on c.id = rc.category_id where rc.draw_run_id = $1`,
+    [drawRunId],
+  );
+  const ready = out.categories.filter((category) => category.readiness === 'READY');
+  const entryByEngineId = new Map(run.entries.map((entry) => [entry.entryId, entry]));
+  const originalPools = ready.flatMap((category) => category.pools);
+  const refs = [...new Set(originalPools.flatMap((pool) =>
+    pool.entryIds.map((entryId) => entryByEngineId.get(entryId)!.externalRef),
+  ))];
+  const entries = await tx.query<{ id: string; external_ref: string }>(
+    `select id, external_ref from entry where tournament_id = $1 and external_ref = any($2::text[])
+       and registration_status in ('REGISTERED', 'VERIFIED')`,
+    [run.tournament_id, refs],
+  );
+  if (entries.length !== refs.length)
+    return 'Undian awal memuat peserta yang sudah tidak aktif. Bagan belum direset.';
+
+  const poolUids = originalPools.map((pool) => pool.poolUid);
+  const [exportedExtra] = await tx.query<{ id: string }>(
+    `select p.id from pool p join export_artifact e on e.pool_id = p.id
+     where p.revision_id = $1 and not (p.pool_uid = any($2::uuid[])) limit 1`,
+    [revisionId, poolUids],
+  );
+  if (exportedExtra) return 'Reset tidak tersedia karena ada riwayat ekspor untuk pool tambahan.';
+
+  await tx.query('delete from match where revision_id = $1', [revisionId]);
+  await tx.query(
+    'delete from bracket_slot where bracket_id in (select id from bracket where revision_id = $1)',
+    [revisionId],
+  );
+  await tx.query('delete from bracket where revision_id = $1', [revisionId]);
+  await tx.query('delete from pool_member where revision_id = $1', [revisionId]);
+  await tx.query('delete from pool where revision_id = $1 and not (pool_uid = any($2::uuid[]))', [
+    revisionId,
+    poolUids,
+  ]);
+  await persistRevisionContent(tx, {
+    revisionId,
+    out,
+    categoryIdByKey: new Map(categories.map((category) => [category.category_key, category.id])),
+    entryByEngineId,
+    entryDbIdByExternalRef: new Map(entries.map((entry) => [entry.external_ref, entry.id])),
+    reset: true,
+  });
+  return null;
+}
+
 export interface ExecuteDrawRunResult {
   readonly claimed: boolean;
   readonly output?: EngineOutput;
@@ -347,32 +430,17 @@ export async function executeDrawRun(db: Db, drawRunId: string): Promise<Execute
   const claimed = await claimQueuedDrawRun(db, drawRunId);
   if (!claimed) return { claimed: false };
 
-  const rs = claimed.rules_snapshot;
   const [snap] = await db.query<{ content: { entries: SnapshotEntry[] } }>(
     `select s.content from draw_run r join intake_snapshot s on s.id = r.intake_snapshot_id where r.id = $1`,
     [drawRunId],
   );
   const engineEntries = snap?.content.entries ?? [];
 
-  const purpose = claimed.kind === 'CANDIDATE' ? ('CANDIDATE' as const) : ('SIMULATION' as const);
-  const bypassDataIssues = claimed.params?.bypassDataIssues === true;
-  const run = (seed: string) =>
-    runDraw({
-      engineVersion: claimed.engine_version,
-      purpose,
-      seed: parseDrawSeed(seed),
-      ruleSet: rs,
-      entries: engineEntries,
-      scope: claimed.scope,
-      assumptions: claimed.assumptions,
-      ...(bypassDataIssues ? { bypassDataIssues: true } : {}),
-    });
-
   const started = Date.now();
-  const out = run(claimed.seed);
+  const out = replayDraw(claimed, engineEntries);
   let dualRunMatch: boolean | null = null;
   if (claimed.kind === 'CANDIDATE') {
-    const out2 = run(claimed.seed);
+    const out2 = replayDraw(claimed, engineEntries);
     dualRunMatch = out.fingerprints.output === out2.fingerprints.output;
   }
   const durationMs = Date.now() - started;

@@ -11,6 +11,7 @@ export const IMPACT_CODE_LABEL: Readonly<Record<string, string>> = {
   MAX_TOLERANCE_EXCEEDED: 'selisih tinggi/berat melebihi batas maksimum yang ditetapkan panitia',
   BELT_BAND_MISMATCH: 'sabuk peserta berbeda kelompok dalam satu pool',
   // soft — allowed with a reason
+  WEIGHT_CLASS_CHANGED: 'peserta dipindahkan ke kelas berat lain pada revisi ini',
   WEIGHT_TOLERANCE_WORSENED: 'selisih berat badan dalam pool melampaui toleransi ideal',
   HEIGHT_TOLERANCE_WORSENED: 'selisih tinggi badan dalam pool melampaui toleransi ideal',
   BELT_TOLERANCE_WORSENED: 'selisih tingkat sabuk dalam pool melampaui toleransi ideal',

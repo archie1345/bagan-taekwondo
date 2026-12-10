@@ -1,6 +1,23 @@
 import type { CategoryGender, Gender } from '@bagantkd/domain';
 import type { CategoryTemplate, RuleSet } from '@bagantkd/rules';
 
+/** A mixed-geup Poomsae pool competes with the movement for its lowest belt. */
+export function lowestGeupMovement(
+  rs: RuleSet,
+  mapCode: string | null,
+  beltCodes: readonly (string | null)[],
+): { movement: string; lowerGeupBeltCode: string } | null {
+  const map = rs.movementMaps.find((candidate) => candidate.code === mapCode);
+  const scheme = rs.beltBandSchemes.find((candidate) => candidate.code === map?.schemeCode);
+  const lowestBelt = rs.belts
+    .filter((belt) => beltCodes.includes(belt.code))
+    .sort((a, b) => a.rank - b.rank)[0];
+  if (!lowestBelt) return null;
+  const band = scheme?.bands.find((candidate) => candidate.beltCodes.includes(lowestBelt.code));
+  const movement = map?.entries.find((entry) => entry.bandCode === band?.code)?.movement;
+  return movement ? { movement, lowerGeupBeltCode: lowestBelt.code } : null;
+}
+
 /**
  * Category derivation (PHASE2_PLAN §7): a pure function of (entry facts, rule set). No category
  * count, name or grouping exists in code; everything comes from the rule set's templates.
@@ -52,6 +69,21 @@ export function deriveCategory(
   let movement: string | null = null;
   const parts: string[] = [template.code];
   let complete = true;
+  const movementForBelts = (): string | null => {
+    const map = rs.movementMaps.find((m) => m.code === template.movementMapCode);
+    const scheme = rs.beltBandSchemes.find((s) => s.code === map?.schemeCode);
+    const moves = new Set(
+      input.memberBelts.map((belt) => {
+        const band = scheme?.bands.find((b) => belt !== null && b.beltCodes.includes(belt));
+        return map?.entries.find((e) => e.bandCode === band?.code)?.movement ?? null;
+      }),
+    );
+    return moves.size === 1 ? ([...moves][0] ?? null) : null;
+  };
+  if (template.movementMapCode !== null && !template.dimensions.includes('MOVEMENT'))
+    movement = movementForBelts();
+  if (template.movementMapCode !== null && !template.dimensions.includes('MOVEMENT') && movement === null)
+    gaps.push('MOVEMENT_UNRESOLVED');
 
   for (const dim of template.dimensions) {
     let value: string | null;
@@ -77,15 +109,7 @@ export function deriveCategory(
         if (value === null && !hasRowClassIssue) gaps.push('UNKNOWN_CLASS');
         break;
       case 'MOVEMENT': {
-        const map = rs.movementMaps.find((m) => m.code === template.movementMapCode);
-        const scheme = rs.beltBandSchemes.find((s) => s.code === map?.schemeCode);
-        const moves = new Set(
-          input.memberBelts.map((belt) => {
-            const band = scheme?.bands.find((b) => belt !== null && b.beltCodes.includes(belt));
-            return map?.entries.find((e) => e.bandCode === band?.code)?.movement ?? null;
-          }),
-        );
-        movement = moves.size === 1 ? ([...moves][0] ?? null) : null;
+        movement = movementForBelts();
         value = movement;
         if (value === null) gaps.push('MOVEMENT_UNRESOLVED');
         break;

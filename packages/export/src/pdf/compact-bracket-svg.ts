@@ -40,6 +40,7 @@ export interface CompactBracketOptions {
   readonly integrated?: boolean;
   /** Document-level display numbers (see `documentMatchNumbers`); absent = numbered from 1 within this bracket. */
   readonly matchNumbers?: ReadonlyMap<string, number>;
+  readonly arenaNumbering?: boolean;
   /**
    * FINAL/OFFICIAL only: the id/gender/division/weight-class columns shown beside the name on every
    * leaf row (structural reference: the legacy manually-produced bracket sheet). Gender, division and
@@ -52,6 +53,7 @@ export interface CompactBracketOptions {
     readonly genderLabel: string;
     readonly divisionLabel: string;
     readonly weightClassLabel: string;
+    readonly movementLabel?: string;
     readonly idByEntryId: ReadonlyMap<string, string>;
   };
   /** FINAL/OFFICIAL only: the pool's own id, used to look up its document-wide number (`documentMatchNumbers`)
@@ -79,7 +81,7 @@ const INTEGRATED_ROW_COLUMNS = 28;
 // "SHANGRILLAH BATRISYIA PUTRI AL RACHMAN" into the Jenis Kelamin column next to it).
 const LEAF_COLUMNS = [
   { key: 'id', x: 2, chars: 7 },
-  { key: 'name', x: 50, chars: 50, bold: true },
+  { key: 'name', x: 50, chars: 50 },
   { key: 'gender', x: 390, chars: 10 },
   { key: 'division', x: 474, chars: 15 },
   { key: 'weightClass', x: 602, chars: 7 },
@@ -87,6 +89,16 @@ const LEAF_COLUMNS = [
   // budget that a real contingent name is never visibly clipped with an ellipsis, while still
   // stopping short of the bracket's own connector columns that start right after leafWidth.
   { key: 'contingent', x: 662, chars: 50 },
+] as const;
+
+const POOMSAE_LEAF_COLUMNS = [
+  LEAF_COLUMNS[0],
+  LEAF_COLUMNS[1],
+  LEAF_COLUMNS[2],
+  LEAF_COLUMNS[3],
+  { key: 'weightClass', x: 602, chars: 10 },
+  { key: 'movement', x: 690, chars: 11 },
+  { key: 'contingent', x: 775, chars: 32 },
 ] as const;
 
 /**
@@ -216,6 +228,7 @@ export function renderLoneEntrySvg(
     readonly genderLabel: string;
     readonly divisionLabel: string;
     readonly weightClassLabel: string;
+    readonly movementLabel?: string;
   },
   area: { readonly width: number; readonly leafWidth: number },
   poolNumber: number | undefined,
@@ -229,17 +242,18 @@ export function renderLoneEntrySvg(
   const parts: string[] = [
     `<line x1="0" y1="${num(y)}" x2="${num(endX)}" y2="${num(y)}" stroke="${INTEGRATED_STROKE}" stroke-width="${INTEGRATED_STROKE_WIDTH}"/>`,
   ];
-  const values: Record<(typeof LEAF_COLUMNS)[number]['key'], string> = {
+  const values: Record<(typeof POOMSAE_LEAF_COLUMNS)[number]['key'], string> = {
     id: entry.externalRef ?? '',
     name: entry.displayName,
     gender: columns.genderLabel,
     division: columns.divisionLabel,
     weightClass: columns.weightClassLabel,
+    movement: columns.movementLabel ?? '',
     contingent: entry.contingent,
   };
-  for (const col of LEAF_COLUMNS) {
+  for (const col of columns.movementLabel === undefined ? LEAF_COLUMNS : POOMSAE_LEAF_COLUMNS) {
     const text = clip(values[col.key], col.chars);
-    const bold: boolean = 'bold' in col && col.bold;
+    const bold = col.key === 'name';
     if (text) parts.push(textEl(col.x, y - 3, text, { size: 12, bold }));
   }
   if (poolNumber != null) {
@@ -259,8 +273,9 @@ export function renderCompactBracketSvg(bracket: ExportBracket, opts: CompactBra
   // computeBracketGeometry's WALKOVER handling) still gets drawn in FINAL/OFFICIAL: one straight line
   // from its leaf through to its own document number, the same visual language as a real match's
   // final stub, just with nobody to join it to (structural reference: the committee's own SPS sheet
-  // writes a lone entry as a plain numbered row too). PREVIEW keeps its plain "no bracket" note instead.
-  const lone = integrated && geometry.matches.length === 0 && geometry.leaves.length === 1;
+  // writes a lone entry as a plain numbered row too).
+  const lone =
+    (integrated || opts.arenaNumbering) && geometry.matches.length === 0 && geometry.leaves.length === 1;
   if (geometry.matches.length === 0 && !lone) return null;
 
   const leafColumns = integrated ? opts.columns : undefined;
@@ -309,17 +324,18 @@ export function renderCompactBracketSvg(bracket: ExportBracket, opts: CompactBra
       }
       if (leafColumns) {
         const id = (leaf.entryId && leafColumns.idByEntryId.get(leaf.entryId)) || '';
-        const values: Record<(typeof LEAF_COLUMNS)[number]['key'], string> = {
+        const values: Record<(typeof POOMSAE_LEAF_COLUMNS)[number]['key'], string> = {
           id,
           name: leaf.label,
           gender: leafColumns.genderLabel,
           division: leafColumns.divisionLabel,
           weightClass: leafColumns.weightClassLabel,
+          movement: leafColumns.movementLabel ?? '',
           contingent: leaf.sublabel ?? '',
         };
-        for (const col of LEAF_COLUMNS) {
+        for (const col of leafColumns.movementLabel === undefined ? LEAF_COLUMNS : POOMSAE_LEAF_COLUMNS) {
           const text = clip(values[col.key], col.chars);
-          const bold: boolean = 'bold' in col && col.bold;
+          const bold = col.key === 'name';
           if (text) parts.push(textEl(col.x, y - 3, text, { size: 12, bold }));
         }
         continue;
@@ -400,9 +416,11 @@ export function renderCompactBracketSvg(bracket: ExportBracket, opts: CompactBra
     // so using the document-local one here printed a different number than the screen for every
     // still-auto-numbered match -- exactly the kind of screen/paper mismatch that defeats the whole
     // point of printing a number at all.
-    const code = integrated
-      ? String(node.match.resolvedDisplayNo ?? '')
-      : clip(node.match.publicCode ?? node.match.matchUid, 14);
+    const code = opts.arenaNumbering
+      ? String(matchNumber.get(node.match.matchUid) ?? '')
+      : integrated
+        ? String(node.match.resolvedDisplayNo ?? '')
+        : clip(node.match.publicCode ?? node.match.matchUid, 14);
     const below = !isFinal && codeSide.get(node.match.matchUid) === 'below';
     const labelY = below ? y + (integrated ? 13 : 8) : y - 2.5;
     const status =

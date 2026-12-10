@@ -9,20 +9,20 @@
     "HEURISTIC/PROPOSED/HIGH": 1
   },
   "unresolvedRows": 6,
-  "categories": 17,
+  "categories": 16,
   "categoriesByStream": {
     "PRESTASI:KYORUGI": 3,
     "PRESTASI:POOMSAE": 3,
     "SEMI_PRESTASI:KYORUGI": 9,
-    "SEMI_PRESTASI:POOMSAE": 2
+    "SEMI_PRESTASI:POOMSAE": 1
   },
-  "blockedEntries": 17,
+  "blockedEntries": 18,
   "blockedEntriesByStream": {
     "?:?": 1,
     "PRESTASI:KYORUGI": 1,
     "PRESTASI:POOMSAE": 1,
     "SEMI_PRESTASI:KYORUGI": 12,
-    "SEMI_PRESTASI:POOMSAE": 2
+    "SEMI_PRESTASI:POOMSAE": 3
   },
   "issueCounts": {
     "AGE_DIVISION_CONFLICT": 1,
@@ -88,7 +88,7 @@
     "UNKNOWN_GENDER:ERROR": 1,
     "WEIGHT_CLASS_MISMATCH:WARNING": 1,
     "WEIGHT_MISSING:INFO": 1,
-    "WEIGHT_OUT_OF_RANGE:INFO": 1
+    "WEIGHT_OUT_OF_RANGE:ERROR": 1
   },
   "fieldOutcomes": {
     "belt:INVALID": 1,

@@ -1,3 +1,5 @@
+import { KYORUGI_REST_SLOTS, orderArenaPools, resolveArenaMatchNumbers } from '@bagantkd/shared';
+
 import type { ExportAthleteDisplay, ExportCategory, ExportEntry, ExportModel, ExportPool } from '../model.js';
 import {
   ageDivisionCodeLabel,
@@ -216,7 +218,13 @@ function beltCell(values: readonly string[]): string {
  * review grouping quality before publishing. This is presentation-only: nothing is removed from
  * `ExportModel`, only what this one renderer paints for OFFICIAL mode.
  */
-function participantRow(pool: ExportPool, e: ExportEntry, index: number, mode: ExportMode): string {
+function participantRow(
+  pool: ExportPool,
+  e: ExportEntry,
+  index: number,
+  mode: ExportMode,
+  movement?: string,
+): string {
   const measurementCells =
     mode === 'OFFICIAL'
       ? ''
@@ -224,13 +232,14 @@ function participantRow(pool: ExportPool, e: ExportEntry, index: number, mode: E
   return `<tr>
     <td class="num">${positionOf(pool, e, index)}</td>
     <td><div class="nm clamp2">${esc(e.displayName)}</div></td>
+    ${movement === undefined ? '' : `<td>${esc(movement)}</td>`}
     <td><div class="ct clamp2">${e.contingent ? esc(e.contingent) : MISSING_VALUE}</div></td>
     ${measurementCells}
   </tr>`;
 }
 
-function participantTable(pool: ExportPool, mode: ExportMode): string {
-  const rows = pool.members.map((e, i) => participantRow(pool, e, i, mode)).join('');
+function participantTable(pool: ExportPool, mode: ExportMode, movement?: string): string {
+  const rows = pool.members.map((e, i) => participantRow(pool, e, i, mode, movement)).join('');
   const official = mode === 'OFFICIAL';
   const measurementCols = official
     ? ''
@@ -238,18 +247,23 @@ function participantTable(pool: ExportPool, mode: ExportMode): string {
   const measurementHeaders = official
     ? ''
     : `<th>${esc(L.belt)}</th><th class="num">${esc(HEIGHT_HEADER)}</th><th class="num">${esc(WEIGHT_HEADER)}</th>`;
-  const colCount = official ? 3 : 6;
+  const colCount = (official ? 3 : 6) + (movement === undefined ? 0 : 1);
+  const movementCol = movement === undefined ? '' : '<col style="width:17mm">';
+  const movementHeader = movement === undefined ? '' : `<th>${esc(L.movement)}</th>`;
   return `<table class="pt">
-    <colgroup><col style="width:${NUMBER_COL}"><col><col style="width:${CONTINGENT_COL}">${measurementCols}</colgroup>
-    <thead><tr><th class="num">${esc(L.number)}</th><th>${esc(L.participant)}</th><th>${esc(L.contingent)}</th>${measurementHeaders}</tr></thead>
+    <colgroup><col style="width:${NUMBER_COL}"><col>${movementCol}<col style="width:${CONTINGENT_COL}">${measurementCols}</colgroup>
+    <thead><tr><th class="num">${esc(L.number)}</th><th>${esc(L.participant)}</th>${movementHeader}<th>${esc(L.contingent)}</th>${measurementHeaders}</tr></thead>
     <tbody>${rows || `<tr><td colspan="${colCount}">${esc(L.noParticipants)}</td></tr>`}</tbody>
   </table>`;
 }
 
-/** FINAL/OFFICIAL leaf columns (structural reference: the legacy sheet) -- gender/division/weight
- * class are the same for every entry of one category, so they're computed once per pool; only the
- * per-entry external registration id varies. Weight class is blank when the category has none
- * (Poomsae), never a guessed value. */
+function poolMovementLabel(category: ExportCategory, pool: ExportPool): string | undefined {
+  if (category.discipline !== 'POOMSAE') return undefined;
+  const movement = pool.movement ?? category.movement;
+  return movement ? humanizeCode(movement) : MISSING_VALUE;
+}
+
+/** Official leaf columns share the same division and classification across a pool. */
 function officialColumns(category: ExportCategory, pool: ExportPool) {
   // Same source the category heading itself uses (formatOperatorCategoryTitle): ageDivisionLabel when
   // present, else the raw code -- so a leaf's "division" column can never say something different
@@ -257,10 +271,12 @@ function officialColumns(category: ExportCategory, pool: ExportPool) {
   const division =
     category.ageDivisionLabel ??
     (category.ageDivisionCode ? ageDivisionCodeLabel(category.ageDivisionCode) : '');
+  const movement = poolMovementLabel(category, pool);
   return {
     genderLabel: genderLongLabel(category.gender),
     divisionLabel: division.toUpperCase(),
-    weightClassLabel: category.weightClassCode ?? '',
+    weightClassLabel: category.discipline === 'POOMSAE' ? category.format : (category.weightClassCode ?? ''),
+    ...(movement === undefined ? {} : { movementLabel: movement }),
     idByEntryId: new Map(pool.members.map((e) => [e.id, e.externalRef ?? ''])),
   };
 }
@@ -268,11 +284,11 @@ function officialColumns(category: ExportCategory, pool: ExportPool) {
 /** FINAL/OFFICIAL only: a pool with no drawable bracket (a lone walkover participant, or a bracket too
  * large for the card) would otherwise lose its participants entirely now that no table exists, so
  * they are listed here -- name and contingent only, each participant once. */
-function participantList(pool: ExportPool): string {
+function participantList(pool: ExportPool, movement?: string): string {
   const rows = pool.members
     .map(
       (e) =>
-        `<div class="pl-row"><span class="nm">${esc(e.displayName)}</span><span class="ct">${e.contingent ? esc(e.contingent) : MISSING_VALUE}</span></div>`,
+        `<div class="pl-row"><span class="nm">${esc(e.displayName)}</span>${movement === undefined ? '' : `<span>${esc(movement)}</span>`}<span class="ct">${e.contingent ? esc(e.contingent) : MISSING_VALUE}</span></div>`,
     )
     .join('');
   return `<div class="pl">${rows || esc(L.noParticipants)}</div>`;
@@ -284,6 +300,7 @@ function bracketHtml(
   area: BracketArea,
   official: boolean,
   matchNumbers: ReadonlyMap<string, number>,
+  arenaNumbering: boolean,
 ): string {
   const bracket = pool.bracket;
   // A genuine walkover (no bracket at all) still gets the pool's own assigned number here (see
@@ -291,7 +308,10 @@ function bracketHtml(
   // SPS sheet, which writes a sequence number next to a lone entry too. A bracket merely too large
   // for this card takes no number (deferred to the full-size bracket sheet instead).
   const fallback = (note: string, poolNumber?: number): string => {
-    if (!official) return `<div class="bk-note">${esc(note)}</div>`;
+    if (!official)
+      return arenaNumbering && poolNumber != null
+        ? `<div class="bk-note">Nomor BYE: ${poolNumber}</div>`
+        : `<div class="bk-note">${esc(note)}</div>`;
     // A genuinely solo entry (no bracket persisted at all) is drawn with the same leaf-column layout
     // and line-to-number language as every real match, not a plain name/contingent line -- see
     // `renderLoneEntrySvg`. Only reachable when the pool really has exactly one member; any other
@@ -305,14 +325,17 @@ function bracketHtml(
       poolNumber != null
         ? `<div class="bk-walkover"><div class="bk-walkover-line"></div><div class="bk-walkover-no">${poolNumber}</div></div>`
         : '';
-    return `${participantList(pool)}${stub}`;
+    return `${participantList(pool, poolMovementLabel(category, pool))}${stub}`;
   };
   if (!bracket || bracket.matches.length === 0) return fallback(L.noBracket, matchNumbers.get(pool.id));
   if (!compactBracketFits(bracket)) return fallback(L.bracketTooLarge);
-  const svg = renderCompactBracketSvg(
-    bracket,
-    official ? { ...area, matchNumbers, columns: officialColumns(category, pool), poolId: pool.id } : area,
-  );
+  const svg = renderCompactBracketSvg(bracket, {
+    ...area,
+    matchNumbers,
+    poolId: pool.id,
+    arenaNumbering,
+    ...(official ? { columns: officialColumns(category, pool) } : {}),
+  });
   // A bracket that exists but draws nothing (a single entry persisted as a size-2 bracket with one
   // WALKOVER match, e.g. a lone entry with a bye) still gets its own line-and-number here, same as
   // the no-bracket-at-all case above and the same pool.id key `documentMatchNumbers` assigned it.
@@ -351,8 +374,7 @@ function cardFooter(pool: ExportPool, mode: ExportMode): string {
  * FINAL/OFFICIAL (structural reference: the legacy manually-produced bracket sheet): no "Pool N"
  * label, no peserta count, no bracket-size wording, no walkover flag -- pools are separated by
  * whitespace only. That per-pool metadata was operational chrome for the drawing committee's own
- * working copy; a category's Poomsae movement/format now lives once on the category heading
- * (`categoryInfoLine`) instead of being repeated per pool. PREVIEW is unaffected: it keeps the full
+ * working copy. Poomsae pools show their assigned movement beside the bracket. PREVIEW keeps the full
  * "Pool N · N peserta · Bagan N slot · ..." header row and the walkover flag.
  */
 function poolCard(
@@ -360,13 +382,15 @@ function poolCard(
   pool: ExportPool,
   mode: ExportMode,
   matchNumbers: ReadonlyMap<string, number>,
+  arenaNumbering: boolean,
 ): string {
   const isPoomsae = category.discipline === 'POOMSAE';
   const tableLines = pool.members.reduce((n, e) => n + Math.max(2, e.athletes.length), 0);
   const tall = tableLines > TALL_CARD_MIN_LINES;
   const official = mode === 'OFFICIAL';
+  const movementLabel = poolMovementLabel(category, pool);
   if (official) {
-    const body = `<div class="card-body official"><div class="col-bracket">${bracketHtml(category, pool, OFFICIAL_BRACKET_AREA, true, matchNumbers)}</div></div>`;
+    const body = `<div class="card-body official"><div class="col-bracket">${bracketHtml(category, pool, OFFICIAL_BRACKET_AREA, true, matchNumbers, arenaNumbering)}</div></div>`;
     return `<div class="card official">${body}${cardFooter(pool, mode)}</div>`;
   }
   // The bye count is deliberately never mentioned here (PDF Presentation Remediation, official
@@ -374,14 +398,10 @@ function poolCard(
   // advancing participant's line simply runs straight to the match it actually plays), so a "1 BYE"
   // text mention right next to a diagram that shows no such thing would be a confusing leftover.
   const bracketBits = pool.bracket ? ` &middot; Bagan ${pool.bracket.size} slot` : '';
-  // Movement/format sit on the same line as the pool's own metadata, to the right of "Pool N"
-  // (visual polish pass) -- no longer a separate line below it.
-  const poomsaeBits = isPoomsae
-    ? ` &middot; ${esc(L.movement)}: ${esc(category.movement ? humanizeCode(category.movement) : MISSING_VALUE)} &middot; ${esc(L.format)}: ${esc(formatLabel(category.format))}`
-    : '';
+  const poomsaeBits = isPoomsae ? ` &middot; ${esc(L.format)}: ${esc(formatLabel(category.format))}` : '';
   // One pool per row, full page width (layout correction): table on the left, bracket on the right.
   // A pool's row is only as tall as its own content -- never stretched to fill the page.
-  const body = `<div class="card-body"><div class="col-table">${participantTable(pool, mode)}</div><div class="col-bracket">${bracketHtml(category, pool, POOL_BRACKET_AREA, false, matchNumbers)}</div></div>`;
+  const body = `<div class="card-body"><div class="col-table">${participantTable(pool, mode, movementLabel)}</div><div class="col-bracket">${bracketHtml(category, pool, POOL_BRACKET_AREA, false, matchNumbers, arenaNumbering)}</div></div>`;
   return `<div class="card${tall ? ' tall' : ''}">
     <div class="card-head">
       <div class="row"><span><span class="pool-no">${esc(poolLabel(pool.ordinal))}</span>${pool.isWalkover ? `<span class="pool-flag">${esc(L.walkover.toUpperCase())}</span>` : ''}</span><span class="card-count">${esc(participantCountLabel(pool.members.length))}${bracketBits}${poomsaeBits}</span></div>
@@ -395,15 +415,12 @@ function poolCard(
  * FINAL/OFFICIAL keeps only the two facts a public reader needs (structural reference: the legacy
  * sheet never showed a discipline label or readiness state per category, since one document is
  * always a single discipline and is never generated before it's ready). PREVIEW keeps the fuller
- * operator-facing line -- discipline, Poomsae movement/format and readiness still matter for review.
+ * operator-facing line with discipline, format and readiness.
  */
 function categoryInfoLine(c: ExportCategory, mode: ExportMode): string {
   if (mode === 'OFFICIAL') {
     const bits = [esc(participantCountLabel(c.participantCount)), `${c.pools.length} pool`];
-    if (c.discipline === 'POOMSAE') {
-      bits.push(`${esc(L.movement)}: ${esc(c.movement ? humanizeCode(c.movement) : MISSING_VALUE)}`);
-      bits.push(`${esc(L.format)}: ${esc(formatLabel(c.format))}`);
-    }
+    if (c.discipline === 'POOMSAE') bits.push(`${esc(L.format)}: ${esc(formatLabel(c.format))}`);
     return bits.join(' &middot; ');
   }
   const bits = [
@@ -411,10 +428,7 @@ function categoryInfoLine(c: ExportCategory, mode: ExportMode): string {
     esc(participantCountLabel(c.participantCount)),
     `${c.pools.length} pool`,
   ];
-  if (c.discipline === 'POOMSAE') {
-    bits.push(`${esc(L.movement)}: ${esc(c.movement ? humanizeCode(c.movement) : MISSING_VALUE)}`);
-    bits.push(`${esc(L.format)}: ${esc(formatLabel(c.format))}`);
-  }
+  if (c.discipline === 'POOMSAE') bits.push(`${esc(L.format)}: ${esc(formatLabel(c.format))}`);
   bits.push(`Kesiapan: ${esc(readinessLabel(c.readiness))}`);
   return bits.join(' &middot; ');
 }
@@ -430,12 +444,38 @@ function categorySection(
   showHeading: boolean,
   mode: ExportMode,
   matchNumbers: ReadonlyMap<string, number>,
+  arenaNumbering = false,
 ): string {
-  const cards = c.pools.map((p) => poolCard(c, p, mode, matchNumbers)).join('');
+  const cards = c.pools.map((p) => poolCard(c, p, mode, matchNumbers, arenaNumbering)).join('');
   const heading = showHeading
     ? `<div class="cat-heading">${esc(formatOperatorCategoryTitle(c))}</div><div class="cat-info">${categoryInfoLine(c, mode)}</div>`
     : '';
   return `${heading}${cards || `<div class="bk-note">${esc(L.noPools)}</div>`}`;
+}
+
+function scheduledPoolSections(
+  categories: readonly ExportCategory[],
+  opts: RenderOptions,
+  showHeading: boolean,
+) {
+  const populated = categories
+    .map((category) => ({ ...category, pools: category.pools.filter((pool) => pool.members.length > 0) }))
+    .filter((category) => category.pools.length > 0);
+  const pools = orderArenaPools(
+    populated.flatMap((category) =>
+      category.pools.map((pool) => ({ ...pool, discipline: category.discipline, category })),
+    ),
+    opts.poolOrder,
+  );
+  const { numbers, restConflict } = resolveArenaMatchNumbers(pools, opts.includeByeNumbers ?? true);
+  const cards = opts.poolOrder?.length
+    ? pools.map((pool) =>
+        showHeading
+          ? categorySection({ ...pool.category, pools: [pool] }, true, opts.mode, numbers, true)
+          : poolCard(pool.category, pool, opts.mode, numbers, true),
+      )
+    : populated.map((category) => categorySection(category, showHeading, opts.mode, numbers, true));
+  return restNote(populated, restConflict) + cards.join('');
 }
 
 const fmtDate = (iso: string): string => {
@@ -536,7 +576,11 @@ export function buildSemiPrestasiCompactSheetHtml(
   // for the one case that has no match row to carry one: a pool with no drawable bracket at all (a
   // lone walkover participant).
   const matchNumbers = documentMatchNumbers(categories.flatMap((c) => c.pools));
-  const body = `${docHeader(model, opts, singleCategoryTitle)}${qualityLine}${categories.map((c) => categorySection(c, !single, opts.mode, matchNumbers)).join('')}`;
+  const cards =
+    opts.includeByeNumbers !== undefined
+      ? scheduledPoolSections(categories, opts, !single)
+      : categories.map((c) => categorySection(c, !single, opts.mode, matchNumbers)).join('');
+  const body = `${docHeader(model, opts, singleCategoryTitle)}${qualityLine}${cards}`;
   const html = `<!doctype html>
 <html lang="id">
 <head>
@@ -582,6 +626,15 @@ export interface SemiPrestasiSessionSheetHtml {
   readonly headerTitle: string;
 }
 
+function restNote(categories: readonly ExportCategory[], restConflict: boolean): string {
+  const hasKyorugiRounds = categories.some(
+    (category) =>
+      category.discipline === 'KYORUGI' && category.pools.some((pool) => (pool.bracket?.rounds ?? 0) > 1),
+  );
+  if (!hasKyorugiRounds) return '';
+  return `<div class="meta">Jeda Kyorugi minimal ${KYORUGI_REST_SLOTS} slot antar babak. Sisihkan waktu pertandingan untuk nomor kosong atau BYE dalam jeda.${restConflict ? ' Periksa nomor manual yang mengganggu urutan atau jeda.' : ''}</div>`;
+}
+
 /**
  * The full HTML of one arena/day SESSION document: every semi-prestasi category the committee's own
  * schedule (schedule.ts) places in `slot`, in the schedule's own row order -- a whole arena/day's
@@ -599,17 +652,12 @@ export function buildSemiPrestasiSessionSheetHtml(
     throw new Error(`no semi-prestasi categories scheduled for DAY ${slot.dayNumber} ${slot.arena}`);
   }
   const title = `${L.documentTitle} · DAY ${slot.dayNumber} · ${slot.arena}`;
-  // Each real match prints its own `resolvedDisplayNo` (see compact-bracket-svg.ts), the same number
-  // already shown on the web bracket view -- `documentMatchNumbers` here only still supplies a number
-  // for the one case that has no match row to carry one: a pool with no drawable bracket at all (a
-  // lone walkover participant).
-  const matchNumbers = documentMatchNumbers(categories.flatMap((c) => c.pools));
   // FINAL/OFFICIAL (structural reference: the legacy sheet): no per-category heading between weight
   // classes either -- the row's own division/weight-class columns already say which category a leaf
   // belongs to, and the arena/day heading already names the shared classification. PREVIEW keeps the
   // heading: it is a detailed working document, not a print-ready public sheet.
   const showCategoryHeading = opts.mode !== 'OFFICIAL';
-  const body = `${sessionHeader(model, opts, slot, categories)}${categories.map((c) => categorySection(c, showCategoryHeading, opts.mode, matchNumbers)).join('')}`;
+  const body = `${sessionHeader(model, opts, slot, categories)}${scheduledPoolSections(categories, opts, showCategoryHeading)}`;
   const html = `<!doctype html>
 <html lang="id">
 <head>

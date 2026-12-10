@@ -29,9 +29,7 @@ import { DomainErrorFilter } from './errors/domain-error.filter';
 const adminUrl = process.env['DATABASE_URL'];
 
 const root = (p: string) => join(__dirname, '../../../', p);
-const ruleSet = JSON.parse(
-  readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8'),
-) as RuleSet;
+const ruleSet = JSON.parse(readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8')) as RuleSet;
 const csv = readFileSync(root('fixtures/intake/dirty-cases.csv'));
 
 describe.skipIf(!adminUrl)('API contract — postgres', () => {
@@ -180,6 +178,7 @@ describe.skipIf(!adminUrl)('API contract — postgres', () => {
     const res = await request(server).get(`/draw-runs/${drawRunId}`).set('x-actor-id', officer);
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('SAFE');
+    expect(res.body.revision_id).toBe(revisionId);
     expect(res.body).not.toHaveProperty('rules_snapshot');
   });
 

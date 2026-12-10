@@ -10,6 +10,7 @@ import {
 import {
   computeFileSha256,
   computeSemanticExportFingerprint,
+  categoriesForSlot,
   exportFilename,
   type ArtifactStorage,
   type ExportCategory,
@@ -128,16 +129,12 @@ export async function executeExport(
   try {
     const model = await loadExportModel(db, claimed.revisionId);
     const scope = resolveScope(model, claimed);
-    const semanticFingerprint = computeSemanticExportFingerprint(scope.fingerprintSubject);
-    const generatedAt = new Date().toISOString();
-    const verificationCode = semanticFingerprint.replace('sha256:', '').slice(0, 12);
     // The rendered document is always the clean "official" layout (no PREVIEW watermark, no
     // TB/BB/Sabuk) regardless of `claimed.mode` -- the editable Cek & Atur Bagan screen already IS
     // the team's preview, so there is no reason a printed document should ever look different from
     // the final one. `claimed.mode` itself is untouched: it still gates WHO may request an export
     // and WHEN (see canExportInMode, packages/domain/src/export-policy.ts) and is still the value
     // stored on the export_artifact row and shown in the export history.
-    const opts: RenderOptions = { mode: 'OFFICIAL', generatedAt, verificationCode };
 
     // Resolved once here (not inside renderBytes) so both the rendering AND the filename reflect
     // the same arena/day slot -- a REVISION-scope semi-prestasi sheet generated from a schedule-
@@ -145,22 +142,49 @@ export async function executeExport(
     // as its own printed header.
     const scheduleSlot =
       claimed.exportType === 'SEMI_PRESTASI_COMPACT_DRAW_SHEET' && claimed.scopeType !== 'CATEGORY'
-        ? await loadScheduleSlotForDrawRun(db, claimed.tournamentId, claimed.drawRunId)
+        ? await loadScheduleSlotForDrawRun(
+            db,
+            claimed.tournamentId,
+            claimed.drawRunId,
+            claimed.sessionOptions?.arena,
+          )
         : null;
+    if (claimed.sessionOptions?.arena && !scheduleSlot) throw new Error('requested arena/day not found');
+
+    const subject = scheduleSlot
+      ? {
+          ...semiPrestasiFingerprintSubject(model, null),
+          slot: scheduleSlot,
+          categories: categoriesForSlot(
+            model.categories.filter((c) => c.stream === 'SEMI_PRESTASI'),
+            scheduleSlot,
+          ),
+        }
+      : scope.fingerprintSubject;
+    const semanticFingerprint = computeSemanticExportFingerprint(
+      scheduleSlot || claimed.sessionOptions
+        ? {
+            subject,
+            includeByeNumbers: claimed.sessionOptions?.includeByeNumbers ?? true,
+            ...(claimed.sessionOptions?.poolOrder ? { poolOrder: claimed.sessionOptions.poolOrder } : {}),
+          }
+        : subject,
+    );
+    const generatedAt = new Date().toISOString();
+    const verificationCode = semanticFingerprint.replace('sha256:', '').slice(0, 12);
+    const opts: RenderOptions = {
+      mode: 'OFFICIAL',
+      generatedAt,
+      verificationCode,
+      ...(claimed.sessionOptions ? { includeByeNumbers: claimed.sessionOptions.includeByeNumbers } : {}),
+      ...(claimed.sessionOptions?.poolOrder ? { poolOrder: claimed.sessionOptions.poolOrder } : {}),
+    };
 
     const bytes = await renderBytes(model, claimed, opts, scheduleSlot);
     const fileSha256 = computeFileSha256(bytes);
-    const slotSlug = scheduleSlot ? `day${scheduleSlot.dayNumber}-${scheduleSlot.arena}` : null;
     const filename = exportFilename({
-      tournamentSlug: model.tournament.code,
-      documentType: claimed.exportType,
-      revisionNo: claimed.revisionNo,
-      ...(scope.category
-        ? { categorySlug: scope.category.categoryKey }
-        : slotSlug
-          ? { categorySlug: slotSlug }
-          : {}),
-      generatedAt,
+      tournamentName: model.tournament.name,
+      ...(scheduleSlot ? { dayNumber: scheduleSlot.dayNumber, arena: scheduleSlot.arena } : {}),
       extension: claimed.format === 'PDF' ? 'pdf' : 'xlsx',
     });
     const storageKey = `exports/${claimed.tournamentId}/${claimed.id}/${filename}`;

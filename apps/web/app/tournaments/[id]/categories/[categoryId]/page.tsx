@@ -1,5 +1,6 @@
 'use client';
 
+import { poomsaePoolMovement } from '@bagantkd/shared';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useApiSWR } from '../../../../../lib/use-api-swr';
@@ -26,7 +27,12 @@ import {
 } from '../../../../../lib/api';
 import { friendlyCommandRefusal, friendlyMessage, runCommand } from '../../../../../lib/command-error';
 import { useDevAuth } from '../../../../../lib/dev-auth';
-import { revisionLifecycleLabel } from '../../../../../lib/id-labels';
+import {
+  ageDivisionLabel,
+  categoryKeyDims,
+  humanizeCode,
+  revisionLifecycleLabel,
+} from '../../../../../lib/id-labels';
 import { isDraft } from '../../../../../lib/lifecycle';
 
 type CommandCall = (reason: string | null) => Promise<CommandOutcome>;
@@ -273,12 +279,25 @@ export default function CategoryDetailPage() {
               </section>
             ) : (
               <div className="grid">
-                {allPools.map((p) =>
-                  p.bracket ? (
+                {allPools.map((p) => {
+                  if (!p.bracket) return null;
+                  const movement = poomsaePoolMovement(detail.category.movement, p.explanation);
+                  return (
                     <div key={p.id} className="panel">
                       <h3 style={{ marginTop: 0 }}>{p.poolUid}</h3>
                       <BracketView
                         bracket={p.bracket}
+                        categoryLabels={
+                          detail.category.discipline === 'POOMSAE'
+                            ? {
+                                divisi: ageDivisionLabel(
+                                  categoryKeyDims(detail.category.category_key).get('AGE_DIVISION') ?? '·',
+                                ),
+                                kelas: detail.category.format,
+                                gerakan: movement ? humanizeCode(movement) : '·',
+                              }
+                            : undefined
+                        }
                         editable={!!revisionId}
                         savingMatchId={savingMatchId}
                         onSetDisplayNo={setDisplayNo}
@@ -292,8 +311,8 @@ export default function CategoryDetailPage() {
                         />
                       ) : null}
                     </div>
-                  ) : null,
-                )}
+                  );
+                })}
               </div>
             )}
           </>

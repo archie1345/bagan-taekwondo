@@ -124,11 +124,11 @@ def pool_policies() -> list[dict]:
     poomsae = {
         "code": "POOMSAE_SEMI_POOL",
         **common,
-        "belt": {"policy": "DISABLED", "schemeCode": None, "provenance": stk("Q5: belt separation is enforced by the MOVEMENT partition dimension.")},
+        "belt": {"policy": "SOFT", "schemeCode": None, "provenance": stk("Proposal Best of the Best 2026: prioritize matching geup; when no suitable same-geup opponent exists, allow adjacent geup and use the lower-geup poomsae.")},
         "tolerances": [
-            tolerance("WEIGHT", False, 5000, stk("Q5: weight disabled by default for poomsae semi prestasi (2026 evidence); configurable.")),
+            tolerance("BELT", True, 1, stk("Proposal Best of the Best 2026: group by closest belt level before weight and height.")),
+            tolerance("WEIGHT", True, 5000, stk("Proposal Best of the Best 2026: group by nearest body weight after age and belt.")),
             tolerance("HEIGHT", True, 50, stk("Q2: ideal height range 5 cm.")),
-            tolerance("BELT", False, 1, eng("Inactive: the movement partition already limits belt spread.")),
         ],
     }
     return [kyorugi, poomsae]
@@ -152,7 +152,7 @@ def templates() -> list[dict]:
         template("POOMSAE_PRESTASI_INDIVIDUAL", "PRESTASI", "POOMSAE", "INDIVIDUAL", "BY_ENTRY", p, "SINGLE_ELIMINATION", ev("Tomato brackets."), bye="SEED_PRIORITY", bronze=2),
         template("POOMSAE_PRESTASI_PAIR", "PRESTASI", "POOMSAE", "PAIR", "MIXED", p, "SINGLE_ELIMINATION", ev("Pairs are one male + one female (F-04)."), bye="SEED_PRIORITY", bronze=2),
         template("POOMSAE_PRESTASI_TEAM", "PRESTASI", "POOMSAE", "TEAM", "BY_ENTRY", p, "SINGLE_ELIMINATION", ev("Teams are three members of one gender (R-11)."), bye="SEED_PRIORITY", bronze=2),
-        template("POOMSAE_SEMI_PRESTASI", "SEMI_PRESTASI", "POOMSAE", "INDIVIDUAL", "BY_ENTRY", p + ["MOVEMENT"], "POOLED_SINGLE_ELIMINATION", semi_medals, pol="POOMSAE_SEMI_POOL", mv="POOMSAE_SEMI_MOVEMENT", bye="CONTINGENT_AWARE", bronze=2),
+        template("POOMSAE_SEMI_PRESTASI", "SEMI_PRESTASI", "POOMSAE", "INDIVIDUAL", "BY_ENTRY", p, "POOLED_SINGLE_ELIMINATION", semi_medals, pol="POOMSAE_SEMI_POOL", mv="POOMSAE_SEMI_MOVEMENT", bye="CONTINGENT_AWARE", bronze=2),
         template("FREESTYLE_INDIVIDUAL", "PRESTASI", "FREESTYLE_POOMSAE", "INDIVIDUAL", "BY_ENTRY", p, "PERFORMANCE_ORDER", ev(
             "Freestyle is a performance-order list. Mapping FREESTYLE to the PRESTASI stream is an assumption (the source has no stream).")),
         template("FREESTYLE_PAIR", "PRESTASI", "FREESTYLE_POOMSAE", "PAIR", "MIXED", p, "PERFORMANCE_ORDER", ev("Freestyle pair is mixed-gender in the 2026 data.")),

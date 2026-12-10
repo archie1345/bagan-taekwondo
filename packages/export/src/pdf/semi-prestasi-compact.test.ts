@@ -168,18 +168,19 @@ describe('semi-prestasi compact sheet HTML (AUD-012)', () => {
     expect(raw?.pools[0]?.warnings).toContain('POOL_CLOSED_BY_SIZE_LIMIT');
   });
 
-  it('Kyorugi cards show no movement/format line; Poomsae cards show Gerakan and Format', () => {
+  it('prints Poomsae movement in the participant table', () => {
     expect(build({}, idOf('K-MISSING')).html).not.toContain('Gerakan');
     const html = build({}, idOf('P-RAW-KEY')).html;
-    expect(html).toContain('Gerakan: Taegeuk 1');
+    expect(html).toContain('<th>Gerakan</th>');
+    expect(html).toContain('<td>Taegeuk 1</td>');
     expect(html).toContain('Format: Individu');
     expect(build({}, idOf('P-PAIR')).html).toContain('Format: Pasangan');
   });
 
-  it("a Poomsae pool's Gerakan/Format sit inline with its own peserta/bagan count, to the right of Pool N (visual polish pass) -- never on a separate line below", () => {
+  it('keeps the format in the pool header', () => {
     const html = build({}, idOf('P-RAW-KEY')).html;
     expect(html).toMatch(
-      /<span class="card-count">4 peserta &middot; Bagan 4 slot &middot; Gerakan: Taegeuk 1 &middot; Format: Individu<\/span>/,
+      /<span class="card-count">4 peserta &middot; Bagan 4 slot &middot; Format: Individu<\/span>/,
     );
     expect(html).not.toContain('class="card-poomsae"');
   });
@@ -705,6 +706,7 @@ describe('FINAL/OFFICIAL arena/day SESSION document (buildSemiPrestasiSessionShe
         gender: c.gender,
         ageDivisionCode: c.ageDivisionCode,
         weightClassCode: c.weightClassCode,
+        ...(c.discipline === 'POOMSAE' ? { format: c.format } : {}),
       };
     }),
   });
@@ -752,22 +754,34 @@ describe('FINAL/OFFICIAL arena/day SESSION document (buildSemiPrestasiSessionShe
     expect(html.indexOf(kName)).toBeLessThan(html.indexOf(pName));
   });
 
-  it('numbers each drawn match with its own resolvedDisplayNo, the same number the web session view shows', () => {
+  it('prints interleaved Kyorugi match numbers with a three slot rest between feeder and following match', () => {
     const slot = slotFor(kyorugi, ['S-K1', 'S-K2']);
     const { html } = buildSemiPrestasiSessionSheetHtml(kyorugi, { ...opts, mode: 'OFFICIAL' }, slot);
     const numbers = [...html.matchAll(/font-weight="700">(\d+)<\/text>/g)].map((m) => Number(m[1]));
-    // Not required to be a contiguous 1..N run -- a WALKOVER match still consumes a number in the
-    // shared resolution even though it's never drawn, so printed numbers can have gaps. What must
-    // hold is that every printed number is exactly the matching match's own `resolvedDisplayNo`.
-    const expected = ['S-K1', 'S-K2'].flatMap((key) =>
-      categoryOf(kyorugi, key).pools.flatMap((p) =>
-        (p.bracket?.matches ?? [])
-          .filter((m) => m.status !== 'WALKOVER')
-          .map((m) => m.resolvedDisplayNo as number),
-      ),
-    );
-    expect(numbers).toEqual(expected);
+    expect(numbers).toEqual([1, 2, 6, 3, 7, 4, 8]);
     expect(new Set(numbers).size).toBe(numbers.length);
+  });
+
+  it('prints the assigned pool movement and falls back to the category movement for older Poomsae draws', () => {
+    const model = makeSemiPrestasiFixtureModel([
+      { key: 'S-P1', discipline: 'POOMSAE', poolSizes: [2, 2], movement: 'Taegeuk 3' },
+    ]);
+    const slot = slotFor(model, ['S-P1']);
+    const withPoolMovement = {
+      ...model,
+      categories: model.categories.map((category) => ({
+        ...category,
+        pools: category.pools.map((pool) => (pool.ordinal === 2 ? { ...pool, movement: 'Taegeuk 1' } : pool)),
+      })),
+    };
+    const html = buildSemiPrestasiSessionSheetHtml(
+      withPoolMovement,
+      { ...opts, mode: 'OFFICIAL' },
+      slot,
+    ).html;
+    expect(html).toMatch(/<text x="690"[^>]*>Taegeuk 3<\/text>/);
+    expect(html).toMatch(/<text x="690"[^>]*>Taegeuk 1<\/text>/);
+    expect(html).not.toContain('Gerakan: Taegeuk');
   });
 
   it('skips a schedule row with no matching category, and throws when the slot matches nothing at all', () => {
@@ -791,5 +805,32 @@ describe('FINAL/OFFICIAL arena/day SESSION document (buildSemiPrestasiSessionShe
     const slot = slotFor(kyorugi, ['S-K1']);
     const html = buildSemiPrestasiSessionSheetHtml(kyorugi, { ...opts, mode: 'PREVIEW' }, slot).html;
     expect(html).toContain('Kode verifikasi');
+  });
+
+  it('numbers a singleton BYE in preview and skips it when arena numbering excludes BYEs', () => {
+    const model = makeSemiPrestasiFixtureModel([
+      { key: 'BYE', discipline: 'KYORUGI', poolSizes: [1], walkoverPools: [0], weightClassCode: '-45' },
+      { key: 'REAL', discipline: 'POOMSAE', poolSizes: [2] },
+    ]);
+    const slot = slotFor(model, ['BYE', 'REAL']);
+    const preview = (includeByeNumbers: boolean) =>
+      buildSemiPrestasiSessionSheetHtml(model, { ...opts, mode: 'PREVIEW', includeByeNumbers }, slot).html;
+    expect(preview(true)).toContain('Nomor BYE: 1');
+    expect(preview(false)).not.toContain('Nomor BYE:');
+    const pools = model.categories.flatMap((category) => category.pools);
+    const html = buildSemiPrestasiSessionSheetHtml(
+      model,
+      {
+        ...opts,
+        mode: 'PREVIEW',
+        includeByeNumbers: true,
+        poolOrder: pools.map((pool) => pool.poolUid).reverse(),
+      },
+      slot,
+    ).html;
+    expect(html).toContain('Nomor BYE: 2');
+    expect(html.indexOf(pools[1]!.members[0]!.displayName)).toBeLessThan(
+      html.indexOf(pools[0]!.members[0]!.displayName),
+    );
   });
 });

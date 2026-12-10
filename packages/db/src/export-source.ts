@@ -10,9 +10,9 @@ import {
   type RawPoolRow,
   type ScheduleSlot,
 } from '@bagantkd/export';
-import { parseWeightClass, vocabularyKey } from '@bagantkd/intake';
+import { normalizeScheduleClass } from '@bagantkd/intake';
 import type { RuleSet } from '@bagantkd/rules';
-import { categoryKeyDims, DomainError } from '@bagantkd/shared';
+import { categoryKeyDims, DomainError, poomsaePoolMovement } from '@bagantkd/shared';
 
 import type { Db } from './db.js';
 import { loadEffectiveAthletes } from './live-correction-repository.js';
@@ -125,18 +125,27 @@ export async function loadExportModel(db: Db, revisionId: string): Promise<Expor
         [revisionId, categoryIds],
       )
     : [];
-  const pools: RawPoolRow[] = poolRows.map((p) => ({
-    id: p.id,
-    categoryId: p.category_id,
-    poolUid: p.pool_uid,
-    ordinal: p.ordinal,
-    isWalkover: p.is_walkover,
-    warnings: Array.isArray(p.explanation)
-      ? (p.explanation as readonly { message?: string; code?: string }[]).map(
-          (e) => e.message ?? e.code ?? '',
-        )
-      : [],
-  }));
+  const pools: RawPoolRow[] = poolRows.map((p) => {
+    const explanation = Array.isArray(p.explanation)
+      ? (p.explanation as readonly {
+          message?: string;
+          code?: string;
+          params?: Readonly<Record<string, unknown>>;
+        }[])
+      : [];
+    const movement = poomsaePoolMovement(null, explanation);
+    return {
+      id: p.id,
+      categoryId: p.category_id,
+      poolUid: p.pool_uid,
+      ordinal: p.ordinal,
+      isWalkover: p.is_walkover,
+      ...(movement ? { movement } : {}),
+      warnings: explanation
+        .filter((reason) => reason.code !== 'POOMSAE_MOVEMENT_ASSIGNED')
+        .map((reason) => reason.message ?? reason.code ?? ''),
+    };
+  });
   const poolIds = pools.map((p) => p.id);
 
   const poolMemberRows = poolIds.length
@@ -291,7 +300,9 @@ async function loadEntryDisplays(
   const athleteIds = [...new Set(members.map((m) => m.athlete_id))];
   const athleteById = await loadEffectiveAthletes(db, athleteIds);
 
-  const beltCodes = [...new Set([...athleteById.values()].map((a) => a.beltCode).filter((c): c is string => !!c))];
+  const beltCodes = [
+    ...new Set([...athleteById.values()].map((a) => a.beltCode).filter((c): c is string => !!c)),
+  ];
   const beltLabelByCode =
     ruleSetId && beltCodes.length
       ? new Map(
@@ -334,30 +345,6 @@ async function loadEntryDisplays(
 }
 
 /**
- * `schedule_entry.weight_class_or_format` is the "Jadwal FIX" sheet's raw 4th-column cell text,
- * trimmed only -- the SPS ingestion path (packages/intake/src/sps-workbook.ts) deliberately never
- * canonicalizes it, unlike a category's own `WEIGHT_CLASS=`/`FORMAT=` dimension, which is always
- * either a canonical `-NN`/`+NN` weight code (`parseWeightClass`) or one of the three fixed
- * `EntryFormat` literals (via `rs.sourceVocabulary.format`). Comparing the two directly as strings
- * silently matches nothing whenever the committee's sheet isn't already in that exact canonical
- * form (a Unicode minus, a spreadsheet `=+45` leftover, a trailing `+`, or an Indonesian format
- * label like "Perorangan" instead of "INDIVIDUAL") -- so this mirrors the same normalization the
- * real intake pipeline applies before comparing.
- */
-function normalizeScheduleWeightOrFormat(
-  discipline: string,
-  raw: string,
-  formatVocabulary: Readonly<Record<string, string>>,
-): string {
-  if (discipline === 'KYORUGI') {
-    const parsed = parseWeightClass(raw);
-    return parsed.kind === 'CANONICAL' ? parsed.code : raw;
-  }
-  const entry = Object.entries(formatVocabulary).find(([k]) => vocabularyKey(k) === vocabularyKey(raw));
-  return entry ? entry[1] : raw;
-}
-
-/**
  * The committee's arena/day "Jadwal FIX" slot (schedule_entry) that a draw run's categories belong
  * to, or `null` when the run isn't tied to one -- e.g. a draw made without going through "Jadwal &
  * Buat Bagan"'s per-slot flow. `draw_run` itself never stores which slot it was generated for, so
@@ -370,51 +357,60 @@ export async function loadScheduleSlotForDrawRun(
   db: Db,
   tournamentId: string,
   drawRunId: string,
+  arena?: { readonly dayNumber: number; readonly arenaCode: string },
 ): Promise<ScheduleSlot | null> {
-  const categoryRows = await db.query<{
-    category_key: string;
-    stream: string;
-    discipline: string;
-    gender: string;
-  }>(
-    `select c.category_key, c.stream, c.discipline, c.gender
-     from draw_run_category rc join category c on c.id = rc.category_id
-     where rc.draw_run_id = $1`,
-    [drawRunId],
-  );
-  if (categoryRows.length === 0) return null;
-
   const [ruleSetRow] = await db.query<{ snapshot: RuleSet }>(
-    `select snapshot from rule_set where tournament_id = $1 and status = 'ACTIVE' limit 1`,
-    [tournamentId],
+    `select rules_snapshot as snapshot from draw_run where id = $1 and tournament_id = $2`,
+    [drawRunId, tournamentId],
   );
-  const formatVocabulary = ruleSetRow?.snapshot?.sourceVocabulary?.format ?? {};
-
-  let match: { day_number: number; date: string; arena_code: string } | null = null;
-  for (const c of categoryRows) {
-    const dims = categoryKeyDims(c.category_key);
-    const ageDivisionCode = dims.get('AGE_DIVISION') ?? '';
-    const weightClassOrFormat = dims.get('WEIGHT_CLASS') ?? dims.get('FORMAT') ?? '';
-    const candidates = await db.query<{
-      day_number: number;
-      date: string;
-      arena_code: string;
-      weight_class_or_format: string;
+  const formatVocabulary = ruleSetRow?.snapshot.sourceVocabulary.format ?? {};
+  let match: { day_number: number; date: string; arena_code: string } | undefined;
+  if (arena) {
+    [match] = await db.query<NonNullable<typeof match>>(
+      `select se.day_number, se.date, a.code as arena_code
+       from schedule_entry se join arena a on a.id = se.arena_id
+       where se.tournament_id = $1 and se.day_number = $2 and a.code = $3 limit 1`,
+      [tournamentId, arena.dayNumber, arena.arenaCode],
+    );
+  } else {
+    const categoryRows = await db.query<{
+      category_key: string;
+      stream: string;
+      discipline: string;
+      gender: string;
     }>(
-      `select se.day_number, se.date, a.code as arena_code, se.weight_class_or_format
+      `select c.category_key, c.stream, c.discipline, c.gender
+     from draw_run_category rc join category c on c.id = rc.category_id
+     where rc.draw_run_id = $1 and c.stream = 'SEMI_PRESTASI' order by c.category_key`,
+      [drawRunId],
+    );
+    if (categoryRows.length === 0) return null;
+
+    for (const c of categoryRows) {
+      const dims = categoryKeyDims(c.category_key);
+      const ageDivisionCode = dims.get('AGE_DIVISION') ?? '';
+      const weightClassOrFormat = dims.get('WEIGHT_CLASS') ?? dims.get('FORMAT') ?? '';
+      const candidates = await db.query<{
+        day_number: number;
+        date: string;
+        arena_code: string;
+        weight_class_or_format: string;
+      }>(
+        `select se.day_number, se.date, a.code as arena_code, se.weight_class_or_format
        from schedule_entry se join arena a on a.id = se.arena_id
        where se.tournament_id = $1 and se.stream = $2 and se.discipline = $3 and se.gender = $4
-         and se.age_division_code = $5`,
-      [tournamentId, c.stream, c.discipline, c.gender, ageDivisionCode],
-    );
-    const found = candidates.find(
-      (row) =>
-        normalizeScheduleWeightOrFormat(c.discipline, row.weight_class_or_format, formatVocabulary) ===
-        weightClassOrFormat,
-    );
-    if (found) {
-      match = found;
-      break;
+         and se.age_division_code = $5 order by se.day_number, a.code`,
+        [tournamentId, c.stream, c.discipline, c.gender, ageDivisionCode],
+      );
+      const found = candidates.find(
+        (row) =>
+          normalizeScheduleClass(c.discipline, row.weight_class_or_format, formatVocabulary) ===
+          weightClassOrFormat,
+      );
+      if (found) {
+        match = found;
+        break;
+      }
     }
   }
   if (!match) return null;
@@ -445,12 +441,16 @@ export async function loadScheduleSlotForDrawRun(
     dayNumber: match.day_number,
     dayLabel,
     arena: `ARENA ${match.arena_code}`,
-    categories: slotRows.map((r) => ({
-      discipline: r.discipline,
-      gender: r.gender,
-      ageDivisionCode: r.age_division_code || null,
-      weightClassCode:
-        normalizeScheduleWeightOrFormat(r.discipline, r.weight_class_or_format, formatVocabulary) || null,
-    })),
+    categories: slotRows.map((r) => {
+      const code = normalizeScheduleClass(r.discipline, r.weight_class_or_format, formatVocabulary);
+      return {
+        stream: r.stream,
+        discipline: r.discipline,
+        gender: r.gender,
+        ageDivisionCode: r.age_division_code || null,
+        weightClassCode: r.discipline === 'KYORUGI' ? code : null,
+        ...(r.discipline === 'KYORUGI' ? {} : { format: code }),
+      };
+    }),
   };
 }

@@ -8,7 +8,7 @@ import { CurrentActor } from '../auth/current-actor.decorator';
 import { TournamentScope } from '../auth/tournament-scope.decorator';
 import { DB } from '../db/db.module';
 import { ApiError } from '../errors/api-error';
-import { body, num, numOrNull, str, strOrNull } from '../validation';
+import { body, num, numOrNull, oneOf, str, strOrNull } from '../validation';
 
 /**
  * POST /revisions/:id/commands/{move-entry,swap-entry,move-pool,regenerate-pool} and
@@ -53,6 +53,11 @@ export class RevisionController {
     @CurrentActor() actor: Actor,
   ): Promise<CommandOutcome> {
     const b = body(raw);
+    const options = [b['mergeBye'], b['splitBye'], b['changeWeightClass']].filter(
+      (option) => option !== undefined,
+    );
+    if (options.length > 1 || options.some((option) => option !== true))
+      throw new ApiError('VALIDATION_ERROR', 'Specify at most one move option with value true');
     return this.run(
       {
         type: 'MOVE_ENTRY',
@@ -60,6 +65,9 @@ export class RevisionController {
         entryId: str(b, 'entryId'),
         toPoolUid: str(b, 'toPoolUid'),
         toSlot: numOrNull(b, 'toSlot'),
+        ...(b['mergeBye'] === true ? { mergeBye: true } : {}),
+        ...(b['splitBye'] === true ? { splitBye: true } : {}),
+        ...(b['changeWeightClass'] === true ? { changeWeightClass: true } : {}),
       },
       actor,
     );
@@ -76,6 +84,40 @@ export class RevisionController {
       { type: 'SWAP_ENTRIES', ...this.common(b, id), entryA: str(b, 'entryA'), entryB: str(b, 'entryB') },
       actor,
     );
+  }
+
+  @Post('commands/restore-editor-change')
+  async restoreEditorChange(
+    @Param('id') id: string,
+    @Body() raw: unknown,
+    @CurrentActor() actor: Actor,
+  ): Promise<CommandOutcome> {
+    const b = body(raw);
+    return this.run({
+      type: 'RESTORE_EDITOR_CHANGE',
+      ...this.common(b, id),
+      commandId: str(b, 'commandId'),
+      direction: oneOf(b, 'direction', ['UNDO', 'REDO']),
+    }, actor);
+  }
+
+  @Post('commands/reset-draw')
+  async resetDraw(
+    @Param('id') id: string,
+    @Body() raw: unknown,
+    @CurrentActor() actor: Actor,
+  ): Promise<CommandOutcome> {
+    return this.run({ type: 'RESET_DRAW', ...this.common(body(raw), id) }, actor);
+  }
+
+  @Post('commands/add-pool')
+  async addPool(
+    @Param('id') id: string,
+    @Body() raw: unknown,
+    @CurrentActor() actor: Actor,
+  ): Promise<CommandOutcome> {
+    const b = body(raw);
+    return this.run({ type: 'ADD_POOL', ...this.common(b, id), categoryId: str(b, 'categoryId') }, actor);
   }
 
   @Post('commands/move-pool')

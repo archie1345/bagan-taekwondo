@@ -1,4 +1,5 @@
 import { fingerprint, fingerprintBytes, type Fingerprint } from '@bagantkd/shared';
+import type { SessionExportOptions } from './schedule.js';
 
 /**
  * Four distinct fingerprints (Phase 6 ACCEPTANCE §2) — never one vague hash. Each answers a
@@ -26,6 +27,7 @@ export interface ExportFingerprints {
 export function computeSourceFingerprint(args: {
   readonly revisionId: string;
   readonly contentFingerprint: string | null;
+  readonly lockVersion?: number;
   readonly scopeType: 'REVISION' | 'CATEGORY' | 'POOL';
   readonly categoryId: string | null;
   readonly poolId: string | null;
@@ -33,6 +35,7 @@ export function computeSourceFingerprint(args: {
   return fingerprint({
     revisionId: args.revisionId,
     contentFingerprint: args.contentFingerprint,
+    ...(args.lockVersion !== undefined ? { lockVersion: args.lockVersion } : {}),
     scopeType: args.scopeType,
     categoryId: args.categoryId,
     poolId: args.poolId,
@@ -46,6 +49,7 @@ export function computeParametersFingerprint(args: {
   readonly mode: string;
   readonly locale: string;
   readonly templateVersion: string;
+  readonly sessionOptions?: SessionExportOptions;
 }): Fingerprint {
   return fingerprint({
     exportType: args.exportType,
@@ -53,6 +57,7 @@ export function computeParametersFingerprint(args: {
     mode: args.mode,
     locale: args.locale,
     templateVersion: args.templateVersion,
+    ...(args.sessionOptions ? { sessionOptions: args.sessionOptions } : {}),
   });
 }
 

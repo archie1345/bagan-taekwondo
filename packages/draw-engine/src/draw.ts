@@ -1,3 +1,4 @@
+import { lowestGeupMovement } from '@bagantkd/intake';
 import type { CategoryTemplate, PoolPolicy, RuleSet } from '@bagantkd/rules';
 import { compareNumbers, deterministicUuid, type DrawSeed } from '@bagantkd/shared';
 
@@ -258,6 +259,18 @@ export function drawCategory(args: {
       byes: bracket.byes,
       realMatches: matches.filter((m) => m.real).length,
     };
+    if (template.discipline === 'POOMSAE' && template.stream === 'SEMI_PRESTASI') {
+      const assigned = lowestGeupMovement(
+        rs,
+        template.movementMapCode,
+        pool.flatMap((entry) => args.entries.get(entry.id)?.members.map((member) => member.beltCode) ?? []),
+      );
+      if (assigned)
+        reasons.push({
+          code: 'POOMSAE_MOVEMENT_ASSIGNED',
+          params: assigned,
+        });
+    }
     if (resolved && policy) {
       const c = poolCost(pool, resolved);
       Object.assign(metrics, {

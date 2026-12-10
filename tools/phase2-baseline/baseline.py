@@ -108,7 +108,7 @@ def main() -> None:
         if template is None:
             return False
         if field == "BELT":
-            if "MOVEMENT" in template["dimensions"]:
+            if template["movementMapCode"] is not None:
                 return True
         pol = policies.get(template["poolPolicyCode"] or "")
         if pol is None:
@@ -369,6 +369,18 @@ def main() -> None:
         if template is None:
             gaps.append("NO_CATEGORY_TEMPLATE")
         else:
+            movement = None
+            if template["movementMapCode"] is not None:
+                mp = maps[template["movementMapCode"]]
+                scheme = schemes[mp["schemeCode"]]
+                # Every member must resolve to the same movement; the first member decides nothing.
+                moves = set()
+                for n in ns:
+                    band = next((b["code"] for b in scheme["bands"] if n["belt"] in b["beltCodes"]), None)
+                    moves.add(next((x["movement"] for x in mp["entries"] if x["bandCode"] == band), None))
+                movement = moves.pop() if len(moves) == 1 else None
+                if movement is None:
+                    gaps.append("MOVEMENT_UNRESOLVED")
             parts = [template["code"]]
             for dim in template["dimensions"]:
                 if dim == "STREAM":
@@ -387,16 +399,7 @@ def main() -> None:
                     if v is None and not any(c in ("UNKNOWN_CLASS", "AMBIGUOUS_WEIGHT_CLASS") for c, _ in row_issues[n0["id"]]):
                         gaps.append("UNKNOWN_CLASS")
                 elif dim == "MOVEMENT":
-                    mp = maps[template["movementMapCode"]]
-                    scheme = schemes[mp["schemeCode"]]
-                    # Every member must resolve to the same movement; the first member decides nothing.
-                    moves = set()
-                    for n in ns:
-                        band = next((b["code"] for b in scheme["bands"] if n["belt"] in b["beltCodes"]), None)
-                        moves.add(next((x["movement"] for x in mp["entries"] if x["bandCode"] == band), None))
-                    v = moves.pop() if len(moves) == 1 else None
-                    if v is None:
-                        gaps.append("MOVEMENT_UNRESOLVED")
+                    v = movement
                 else:
                     raise AssertionError(dim)
                 parts.append(f"{dim}={v}")

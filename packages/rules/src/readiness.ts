@@ -189,7 +189,10 @@ function structuralFindings(rs: RuleSet): RuleSetFinding[] {
     const needsMovement = t.dimensions.includes('MOVEMENT');
     if (needsMovement && (t.movementMapCode === null || !maps.has(t.movementMapCode)))
       add('MOVEMENT_MAP_REQUIRED', path);
-    if (!needsMovement && t.movementMapCode !== null) add('MOVEMENT_MAP_NOT_APPLICABLE', path);
+    if (t.movementMapCode !== null && !maps.has(t.movementMapCode)) add('UNKNOWN_MOVEMENT_MAP_REF', path);
+    // A pooled Poomsae template may use the belt map to assign one competition Taeguk per pool,
+    // while deliberately keeping MOVEMENT out of the category key so adjacent geup can meet.
+    if (!needsMovement && t.movementMapCode !== null && !pooled) add('MOVEMENT_MAP_NOT_APPLICABLE', path);
     if (t.dimensions.includes('WEIGHT_CLASS') && t.discipline !== 'KYORUGI')
       add('WEIGHT_CLASS_ONLY_FOR_KYORUGI', path);
     if (t.discipline === 'KYORUGI' && !t.dimensions.includes('WEIGHT_CLASS'))

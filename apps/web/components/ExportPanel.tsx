@@ -2,7 +2,14 @@
 
 import { useEffect, useState } from 'react';
 
-import { api, ApiClientError, downloadExportFile, type ExportMode, type ExportType } from '../lib/api';
+import {
+  api,
+  ApiClientError,
+  downloadExportFile,
+  type ExportMode,
+  type ExportType,
+  type SessionExportOptions,
+} from '../lib/api';
 import { friendlyExportMessage } from '../lib/command-error';
 import { useDevAuth } from '../lib/dev-auth';
 import { canExportOfficial } from '../lib/lifecycle';
@@ -31,6 +38,8 @@ export function ExportPanel({
   poolId,
   bare,
   slotLabel,
+  sessionOptions,
+  disabled = false,
 }: {
   revisionId: string;
   /** Picks the export mode automatically -- see the `mode` comment below. */
@@ -45,6 +54,8 @@ export function ExportPanel({
    * (e.g. "DAY 1 · Arena C") -- so it's visible right next to the controls that export exactly that
    * slot, not just inferred from the page the team happened to click through to get here. */
   slotLabel?: string;
+  sessionOptions?: SessionExportOptions;
+  disabled?: boolean;
 }) {
   const { actorId, role } = useDevAuth();
   const [exportType, setExportType] = useState<ExportType>(availableTypes[0] ?? 'TOURNAMENT_DRAW_BOOK');
@@ -98,7 +109,13 @@ export function ExportPanel({
     setBusy(true);
     setError(null);
     try {
-      const created = await api.requestExport(actorId, revisionId, { exportType, mode, categoryId, poolId });
+      const created = await api.requestExport(actorId, revisionId, {
+        exportType,
+        mode,
+        categoryId,
+        poolId,
+        ...(exportType === 'SEMI_PRESTASI_COMPACT_DRAW_SHEET' && sessionOptions ? { sessionOptions } : {}),
+      });
       setPendingId(created.id);
     } catch (e: unknown) {
       const code = e instanceof ApiClientError ? e.code : 'UNKNOWN_ERROR';
@@ -123,7 +140,7 @@ export function ExportPanel({
           </option>
         ))}
       </select>
-      <button className="btn btn-primary" disabled={busy} onClick={() => void requestExport()}>
+      <button className="btn btn-primary" disabled={busy || disabled} onClick={() => void requestExport()}>
         {busy ? 'Memproses…' : 'Buat Ekspor'}
       </button>
     </div>

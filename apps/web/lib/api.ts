@@ -95,6 +95,7 @@ export interface TournamentMember {
 }
 
 export interface DrawRun {
+  readonly revision_id: string | null;
   readonly id: string;
   readonly tournament_id: string;
   readonly rule_set_id: string;
@@ -157,8 +158,11 @@ export interface CategorySummary {
   readonly quality: Quality;
 }
 
+export type EntryMovement = 'POOL_MOVE' | 'CLASS_CHANGE' | 'BYE_MERGE' | 'BYE_SPLIT' | 'SWAP';
+
 export interface EntryDisplay {
   readonly entryId: string;
+  readonly movement?: EntryMovement;
   readonly externalRef: string | null;
   readonly contingent: string;
   readonly displayName: string;
@@ -216,7 +220,11 @@ export interface PoolDetail {
   readonly ordinal: number;
   readonly isWalkover: boolean;
   readonly metrics: unknown;
-  readonly explanation: readonly unknown[];
+  readonly explanation: readonly {
+    readonly code?: string;
+    readonly message?: string;
+    readonly params?: Readonly<Record<string, unknown>>;
+  }[];
   readonly members: readonly EntryDisplay[];
   readonly bracket: Bracket | null;
 }
@@ -248,13 +256,19 @@ export interface SessionCategory {
     readonly format: string;
     readonly gender: string;
     readonly movement: string | null;
+    readonly supports_pools?: boolean;
   };
   readonly pools: readonly {
     readonly id: string;
     readonly poolUid: string;
     readonly ordinal: number;
     readonly isWalkover: boolean;
-    readonly explanation: readonly unknown[];
+    readonly byeTransfers?: readonly { readonly entryId: string; readonly originPoolUid: string | null }[];
+    readonly explanation: readonly {
+      readonly code?: string;
+      readonly message?: string;
+      readonly params?: Readonly<Record<string, unknown>>;
+    }[];
     readonly members: readonly EntryDisplay[];
     readonly bracket: Bracket | null;
   }[];
@@ -434,6 +448,9 @@ export const api = {
       entryId: string;
       toPoolUid: string;
       toSlot: number | null;
+      mergeBye?: true;
+      splitBye?: true;
+      changeWeightClass?: true;
       expectedLockVersion: number;
       idempotencyKey: string;
       reason: string | null;
@@ -452,6 +469,26 @@ export const api = {
       complaintId: string | null;
     },
   ) => post<CommandOutcome>(`/revisions/${revisionId}/commands/swap-entry`, actorId, body),
+  restoreEditorChange: (
+    actorId: string,
+    revisionId: string,
+    body: {
+      commandId: string;
+      direction: 'UNDO' | 'REDO';
+      expectedLockVersion: number;
+      idempotencyKey: string;
+    },
+  ) => post<CommandOutcome>(`/revisions/${revisionId}/commands/restore-editor-change`, actorId, body),
+  resetDraw: (
+    actorId: string,
+    revisionId: string,
+    body: { expectedLockVersion: number; idempotencyKey: string },
+  ) => post<CommandOutcome>(`/revisions/${revisionId}/commands/reset-draw`, actorId, body),
+  addPool: (
+    actorId: string,
+    revisionId: string,
+    body: { categoryId: string; expectedLockVersion: number; idempotencyKey: string },
+  ) => post<CommandOutcome>(`/revisions/${revisionId}/commands/add-pool`, actorId, body),
   movePool: (
     actorId: string,
     revisionId: string,
@@ -533,12 +570,24 @@ export const api = {
   requestExport: (
     actorId: string,
     revisionId: string,
-    body: { exportType: ExportType; mode: ExportMode; categoryId?: string; poolId?: string },
+    body: {
+      exportType: ExportType;
+      mode: ExportMode;
+      categoryId?: string;
+      poolId?: string;
+      sessionOptions?: SessionExportOptions;
+    },
   ) => post<ExportArtifact>(`/revisions/${revisionId}/exports`, actorId, body),
   getExport: (actorId: string, exportId: string) => get<ExportArtifact>(`/exports/${exportId}`, actorId),
   listExports: (actorId: string, revisionId: string) =>
     get<ExportArtifact[]>(`/revisions/${revisionId}/exports`, actorId),
 };
+
+export interface SessionExportOptions {
+  readonly arena?: { readonly dayNumber: number; readonly arenaCode: string };
+  readonly includeByeNumbers: boolean;
+  readonly poolOrder?: readonly string[];
+}
 
 export interface ScheduleSlotSummary {
   readonly dayNumber: number;

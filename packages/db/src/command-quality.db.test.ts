@@ -3,7 +3,14 @@ import { randomUUID } from 'node:crypto';
 import type { ConstraintVerdict, DrawCommand } from '@bagantkd/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { applyDrawCommand, type CommandActor } from './command-repository.js';
+import {
+  applyDrawCommand,
+  loadByeTransferHistory,
+  loadEntryMovements,
+  resolvePoolByeTransfers,
+  type CommandActor,
+} from './command-repository.js';
+import { readEditorState } from './editor-history.js';
 import {
   kyorugiSemiCsv,
   provisionalRuleSet,
@@ -41,14 +48,24 @@ for (const backend of testBackends()) {
 
     const key = () => randomUUID();
 
-    async function scenario(athletes: SyntheticAthlete[]) {
+    async function scenario(athletes: SyntheticAthlete[], weightClasses?: readonly string[]) {
       const t = await newTournament(db);
       await newArena(db, t.tournament);
       const { revisionId } = await seedDrawnRevision(
         db,
         { tournamentId: t.tournament, actorId: t.officer },
         provisionalRuleSet,
-        kyorugiSemiCsv(athletes),
+        weightClasses
+          ? new TextEncoder().encode(
+              new TextDecoder()
+                .decode(kyorugiSemiCsv(athletes))
+                .split('\n')
+                .map((row, index) =>
+                  row.replace(',CADET,-49,', `,CADET,${weightClasses[index - 1] ?? '-49'},`),
+                )
+                .join('\n'),
+            )
+          : kyorugiSemiCsv(athletes),
       );
       const officer: CommandActor = { userId: t.officer, role: 'DRAWING_OFFICER' };
       const pools = async (): Promise<PoolView[]> => {
@@ -88,6 +105,8 @@ for (const backend of testBackends()) {
         toPoolUid: string,
         reason: string | null = null,
         expected?: number,
+        mergeBye?: true,
+        splitBye?: true,
       ) =>
         applyDrawCommand(
           db,
@@ -97,6 +116,8 @@ for (const backend of testBackends()) {
             entryId,
             toPoolUid,
             toSlot: null,
+            ...(mergeBye ? { mergeBye } : {}),
+            ...(splitBye ? { splitBye } : {}),
             expectedLockVersion: expected ?? (await lockVersion()),
             idempotencyKey: key(),
             reason,
@@ -123,6 +144,198 @@ for (const backend of testBackends()) {
     }
 
     const softOf = (v: ConstraintVerdict) => (v.level === 'YELLOW' ? v.softViolations : []);
+
+    it('adds an empty pool, moves a participant, then restores the initial draw', async () => {
+      const s = await scenario([athlete('First', 'A'), athlete('Second', 'B')]);
+      const [original] = await s.pools();
+      const bracketState = () =>
+        db.query(
+          `select p.pool_uid, s.position, s.entry_id, s.seed_no, s.bye_reason
+           from bracket_slot s join bracket b on b.id = s.bracket_id join pool p on p.id = b.pool_id
+           where p.revision_id = $1 order by p.ordinal, s.position`,
+          [s.revisionId],
+        );
+      const originalBracket = await bracketState();
+      const [category] = await db.query<{ category_id: string }>(
+        `select category_id from pool where revision_id = $1 and pool_uid = $2`,
+        [s.revisionId, original!.poolUid],
+      );
+      const command: DrawCommand = {
+        type: 'ADD_POOL',
+        revisionId: s.revisionId,
+        categoryId: category!.category_id,
+        expectedLockVersion: await s.lockVersion(),
+        idempotencyKey: key(),
+        reason: null,
+        complaintId: null,
+      };
+      const officer: CommandActor = { userId: s.t.officer, role: 'DRAWING_OFFICER' };
+      expect(await applyDrawCommand(db, command, officer)).toMatchObject({ outcome: 'APPLIED' });
+      expect(await applyDrawCommand(db, command, officer)).toMatchObject({ outcome: 'APPLIED', replayed: true });
+      const pools = await db.query<{ pool_uid: string; ordinal: number; is_walkover: boolean }>(
+        `select pool_uid, ordinal, is_walkover from pool where revision_id = $1 order by ordinal`,
+        [s.revisionId],
+      );
+      expect(pools).toHaveLength(2);
+      const added = pools[1]!;
+      expect(added).toMatchObject({ ordinal: original!.ordinal + 1, is_walkover: false });
+      expect(await s.pools()).toEqual([original]);
+      const member = original!.members[0]!;
+      const [match] = await db.query<{ id: string }>('select id from match where revision_id = $1', [s.revisionId]);
+      await db.query('update match set display_no = 77 where id = $1', [match!.id]);
+      const beforeMove = await readEditorState(db, s.revisionId);
+      const moved = await s.move(member.entryId, added.pool_uid, 'Pisahkan peserta');
+      expect(moved).toMatchObject({ outcome: 'APPLIED' });
+      expect((await s.pools()).find((p) => p.poolUid === added.pool_uid)?.members).toEqual([member]);
+      expect((await loadEntryMovements(db, s.revisionId)).get(member.entryId)).toBe('POOL_MOVE');
+      const afterMove = await readEditorState(db, s.revisionId);
+      const restore = async (commandId: string, direction: 'UNDO' | 'REDO') =>
+        applyDrawCommand(db, {
+          ...command,
+          type: 'RESTORE_EDITOR_CHANGE',
+          commandId,
+          direction,
+          expectedLockVersion: await s.lockVersion(),
+          idempotencyKey: key(),
+        }, officer);
+      expect(await restore(moved.commandRowId, 'UNDO')).toMatchObject({ outcome: 'APPLIED' });
+      expect(await readEditorState(db, s.revisionId)).toEqual(beforeMove);
+      expect((await loadEntryMovements(db, s.revisionId)).size).toBe(0);
+      expect(await restore(moved.commandRowId, 'REDO')).toMatchObject({ outcome: 'APPLIED' });
+      expect(await readEditorState(db, s.revisionId)).toEqual(afterMove);
+      const reset = await applyDrawCommand(db, {
+        ...command,
+        type: 'RESET_DRAW',
+        expectedLockVersion: await s.lockVersion(),
+        idempotencyKey: key(),
+      }, officer);
+      expect(reset).toMatchObject({ outcome: 'APPLIED' });
+      expect(await s.pools()).toEqual([original]);
+      expect(await bracketState()).toEqual(originalBracket);
+      expect((await loadEntryMovements(db, s.revisionId)).size).toBe(0);
+      expect(await db.query('select id from pool where revision_id = $1 and pool_uid = $2', [
+        s.revisionId,
+        added.pool_uid,
+      ])).toEqual([]);
+      expect(await restore(reset.commandRowId, 'UNDO')).toMatchObject({ outcome: 'APPLIED' });
+      expect(await readEditorState(db, s.revisionId)).toEqual(afterMove);
+      expect((await loadEntryMovements(db, s.revisionId)).get(member.entryId)).toBe('POOL_MOVE');
+    });
+
+    it('merges compatible BYE classes into the chosen pool and rebuilds the bracket', async () => {
+      const s = await scenario(
+        [athlete('First BYE', 'A'), athlete('Second BYE', 'B', { weightKg: 46 })],
+        ['-45', '-49'],
+      );
+      const before = await s.pools();
+      const source = before.find((pool) => pool.members.some((entry) => entry.name === 'First BYE'))!;
+      const target = before.find((pool) => pool.poolUid !== source.poolUid)!;
+      const entryId = source.members[0]!.entryId;
+      expect(await s.move(entryId, target.poolUid)).toMatchObject({ outcome: 'REJECTED' });
+      expect(await s.move(entryId, target.poolUid, 'Confirmed merge', undefined, true)).toMatchObject({
+        outcome: 'APPLIED',
+      });
+      expect(await s.pools()).toEqual([{ ...target, members: [...source.members, ...target.members] }]);
+      const [bracket] = await db.query<{ entries: number }>(
+        `select b.entries from bracket b join pool p on p.id = b.pool_id
+         where p.revision_id = $1 and p.pool_uid = $2`,
+        [s.revisionId, target.poolUid],
+      );
+      expect(bracket?.entries).toBe(2);
+
+      // Older builds recorded the command but skipped writing the pool marker.
+      await db.query(
+        `update pool set explanation = '[]' where revision_id = $1 and pool_uid = $2`,
+        [s.revisionId, target.poolUid],
+      );
+      const history = await loadByeTransferHistory(db, s.revisionId);
+      expect(resolvePoolByeTransfers([], [entryId, target.members[0]!.entryId], history)).toEqual([
+        { entryId, originPoolUid: source.poolUid },
+      ]);
+      expect(await s.move(entryId, source.poolUid, 'Undo merge', undefined, undefined, true)).toMatchObject({
+        outcome: 'APPLIED',
+      });
+      expect(await s.pools()).toEqual(before);
+      expect((await loadByeTransferHistory(db, s.revisionId)).get(entryId)).toBeNull();
+      expect((await loadEntryMovements(db, s.revisionId)).get(entryId)).toBe('BYE_SPLIT');
+      expect(await s.move(entryId, target.poolUid, 'Redo merge', undefined, true)).toMatchObject({
+        outcome: 'APPLIED',
+      });
+      expect((await loadEntryMovements(db, s.revisionId)).get(entryId)).toBe('BYE_MERGE');
+    });
+
+    it('changes a Kyorugi weight class in the draft with an audited reason and supports reversing it', async () => {
+      const s = await scenario(
+        [athlete('First', 'A'), athlete('Second', 'B'), athlete('Third', 'C', { weightKg: 46 })],
+        ['-45', '-45', '-49'],
+      );
+      const before = await s.pools();
+      const source = before.find((pool) => pool.members.length === 2)!;
+      const target = before.find((pool) => pool.members.length === 1)!;
+      const entryId = source.members[0]!.entryId;
+      const moveClass = async (toPoolUid: string, reason: string | null) =>
+        applyDrawCommand(
+          db,
+          {
+            type: 'MOVE_ENTRY',
+            revisionId: s.revisionId,
+            entryId,
+            toPoolUid,
+            toSlot: null,
+            changeWeightClass: true,
+            reason,
+            complaintId: null,
+            expectedLockVersion: await s.lockVersion(),
+            idempotencyKey: key(),
+          },
+          { userId: s.t.officer, role: 'DRAWING_OFFICER' },
+        );
+      expect(await moveClass(target.poolUid, null)).toMatchObject({ rejectionCode: 'REASON_REQUIRED' });
+      expect(await s.pools()).toEqual(before);
+      const applied = await moveClass(target.poolUid, 'Keputusan panitia');
+      expect(applied).toMatchObject({ outcome: 'APPLIED' });
+      expect((await loadEntryMovements(db, s.revisionId)).get(entryId)).toBe('CLASS_CHANGE');
+      expect((await s.pools()).find((pool) => pool.poolUid === target.poolUid)?.members).toContainEqual(
+        source.members[0],
+      );
+      const [registration] = await db.query<{ declared_class: string }>(
+        `select declared_class from entry where id = $1`,
+        [entryId],
+      );
+      expect(registration?.declared_class).toBe('-45');
+      expect((await loadByeTransferHistory(db, s.revisionId)).has(entryId)).toBe(false);
+      expect(await moveClass(source.poolUid, 'Batalkan perubahan')).toMatchObject({ outcome: 'APPLIED' });
+      expect(await s.pools()).toEqual(before);
+    });
+
+    it.each([3, 4])('checks capacity when merging a BYE into a pool of %i athletes', async (count) => {
+      const s = await scenario(
+        [
+          athlete('BYE', 'A'),
+          ...['B', 'C', 'D', 'E'].slice(0, count).map((team) => athlete(team, team, { weightKg: 46 })),
+        ],
+        ['-45'],
+      );
+      const before = await s.pools();
+      const source = before.find((pool) => pool.members.length === 1)!;
+      const target = before.find((pool) => pool.members.length === count)!;
+      const result = await s.move(
+        source.members[0]!.entryId,
+        target.poolUid,
+        'Confirmed merge',
+        undefined,
+        true,
+      );
+      expect(result.outcome).toBe(count === 3 ? 'APPLIED' : 'REJECTED');
+      if (count === 3) {
+        expect((await s.pools()).map((pool) => pool.members.length)).toEqual([4]);
+        expect(
+          await s.move(source.members[0]!.entryId, source.poolUid, 'Split BYE', undefined, undefined, true),
+        ).toMatchObject({ outcome: 'APPLIED' });
+        expect(await s.pools()).toEqual(before);
+      }
+      else expect(await s.pools()).toEqual(before);
+    });
 
     it('HEIGHT degradation: YELLOW needs a reason; without one nothing changes, with one it applies and is audited', async () => {
       const s = await scenario([
@@ -154,6 +367,7 @@ for (const backend of testBackends()) {
 
       const applied = await s.move(mover, tall?.poolUid as string, 'Keluhan kontingen: pindah demi jadwal');
       expect(applied).toMatchObject({ outcome: 'APPLIED', rejectionCode: null });
+      expect((await loadEntryMovements(db, s.revisionId)).get(mover)).toBe('POOL_MOVE');
       expect(applied.verdict.level).toBe('YELLOW');
       expect(softOf(applied.verdict)).toContain('HEIGHT_TOLERANCE_WORSENED');
       expect(applied.verdict.impact?.change).toBe('WORSE');
@@ -362,6 +576,8 @@ for (const backend of testBackends()) {
       // like the other quality-gated commands in this file.
       const result = await s.swap(entryA.entryId, entryB.entryId, 'cross-pool rebalance for testing');
       expect(result).toMatchObject({ outcome: 'APPLIED' });
+      const movements = await loadEntryMovements(db, s.revisionId);
+      expect([movements.get(entryA.entryId), movements.get(entryB.entryId)]).toEqual(['SWAP', 'SWAP']);
 
       const afterA = await membersOf(poolA.poolUid);
       const afterB = await membersOf(poolB.poolUid);

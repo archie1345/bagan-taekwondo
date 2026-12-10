@@ -23,6 +23,7 @@ import {
   computeSemanticExportFingerprint,
   localArtifactStorage,
   semiPrestasiFingerprintSubject,
+  type SessionExportOptions,
 } from '@bagantkd/export';
 import { runIntake } from '@bagantkd/intake';
 import type { RuleSet } from '@bagantkd/rules';
@@ -63,9 +64,7 @@ async function createThrowawayDatabase(): Promise<{ url: string; drop: () => Pro
 }
 
 const root = (p: string) => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
-const ruleSet = JSON.parse(
-  readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8'),
-) as RuleSet;
+const ruleSet = JSON.parse(readFileSync(root('fixtures/rulesets/class_under.json'), 'utf-8')) as RuleSet;
 const csv = readFileSync(root('fixtures/intake/dirty-cases.csv'));
 
 async function waitFor(check: () => Promise<boolean>, timeoutMs: number, intervalMs = 200): Promise<void> {
@@ -104,7 +103,12 @@ describe.skipIf(!adminUrl)('export worker (pg-boss + reconciliation) — postgre
     const persisted = await db.transaction((tx) =>
       persistRuleSet(tx, { tournamentId: tournament, actorId: officer, ruleSet }),
     );
-    const intake = runIntake({ sourceName: 'dirty-cases.csv', bytes: csv, ruleSet });
+    const intake = runIntake({
+      sourceName: 'dirty-cases.csv',
+      bytes: csv,
+      ruleSet,
+      treatDataIssuesAsWarning: true,
+    });
     if (!intake.snapshot) throw new Error('no snapshot');
     const saved = await db.transaction((tx) =>
       persistIntake(tx, {
@@ -124,6 +128,7 @@ describe.skipIf(!adminUrl)('export worker (pg-boss + reconciliation) — postgre
       entries: intake.snapshot.entries,
       scope: [],
       assumptions: null,
+      bypassDataIssues: true,
     });
     const scope = plan.categories.filter((c) => c.readiness === 'READY').map((c) => c.categoryKey);
     const created = await db.transaction((tx) =>
@@ -139,6 +144,7 @@ describe.skipIf(!adminUrl)('export worker (pg-boss + reconciliation) — postgre
         scope,
         assumptions: null,
         requestedBy: officer,
+        bypassDataIssues: true,
       }),
     );
     drawRunId = created.drawRunId;
@@ -203,7 +209,11 @@ describe.skipIf(!adminUrl)('export worker (pg-boss + reconciliation) — postgre
     }
   }, 40_000);
 
-  const requestCompact = async (scope: { categoryId: string | null }, tag: string): Promise<string> => {
+  const requestCompact = async (
+    scope: { categoryId: string | null },
+    tag: string,
+    sessionOptions?: SessionExportOptions,
+  ): Promise<string> => {
     const { exportId } = await db.transaction((tx) =>
       createExportRequest(tx, {
         tournamentId: tournament,
@@ -221,6 +231,7 @@ describe.skipIf(!adminUrl)('export worker (pg-boss + reconciliation) — postgre
         engineVersion: ENGINE_VERSION,
         templateVersion: 'semi-compact-v1',
         requestedBy: td,
+        ...(sessionOptions ? { sessionOptions } : {}),
       }),
     );
     return exportId;
@@ -281,6 +292,43 @@ describe.skipIf(!adminUrl)('export worker (pg-boss + reconciliation) — postgre
     expect((await getExport(db, revisionExport))?.outputFingerprint).not.toBe(
       (await getExport(db, categoryExport))?.outputFingerprint,
     );
+  }, 90_000);
+
+  it('exports the selected Kyorugi and Poomsae slots from the same revision', async () => {
+    const model = await loadExportModel(db, revisionId);
+    const exportIds = [];
+    for (const [index, discipline] of ['KYORUGI', 'POOMSAE'].entries()) {
+      const category = model.categories.find(
+        (c) => c.stream === 'SEMI_PRESTASI' && c.discipline === discipline,
+      );
+      if (!category) throw new Error(`missing ${discipline} test category`);
+      const dayNumber = index + 1;
+      await db.query(
+        `insert into schedule_entry (tournament_id, day_number, date, arena_id, order_index, stream, discipline, gender, age_division_code, weight_class_or_format)
+         values ($1, $2, '2026-09-18', (select id from arena where tournament_id = $1 and code = 'A'), 0, 'SEMI_PRESTASI', $3, $4, $5, $6)`,
+        [
+          tournament,
+          dayNumber,
+          discipline,
+          category.gender,
+          category.ageDivisionCode,
+          discipline === 'KYORUGI' ? category.weightClassCode : 'Perorangan',
+        ],
+      );
+      exportIds.push(
+        await requestCompact({ categoryId: null }, discipline, {
+          arena: { dayNumber, arenaCode: 'A' },
+          includeByeNumbers: index === 0,
+        }),
+      );
+    }
+    await runWorkerUntilFinished(exportIds);
+    for (const [index, id] of exportIds.entries()) {
+      const row = await getExport(db, id);
+      expect(row?.status, row?.errorMessage ?? '').toBe('READY');
+      expect(row?.filename).toContain(`day${index + 1}-arena-a`);
+      expect(row?.sizeBytes).toBeGreaterThan(0);
+    }
   }, 90_000);
 
   it('SEMI_PRESTASI_COMPACT_DRAW_SHEET on a non-semi-prestasi category fails safely with a stable code', async () => {

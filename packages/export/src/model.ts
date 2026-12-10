@@ -81,6 +81,7 @@ export interface ExportPool {
   readonly poolUid: string;
   readonly ordinal: number;
   readonly isWalkover: boolean;
+  readonly movement?: string;
   /** Human-safe warning labels already decided upstream (Phase 4 quality reasons) — never invented here. */
   readonly warnings: readonly string[];
   /** Ordered by bracket seed position when a bracket exists, otherwise by entry display name. */
@@ -177,6 +178,7 @@ export interface RawPoolRow {
   readonly poolUid: string;
   readonly ordinal: number;
   readonly isWalkover: boolean;
+  readonly movement?: string;
   readonly warnings: readonly string[];
 }
 
@@ -378,6 +380,7 @@ export function buildExportModel(args: BuildExportModelArgs): ExportModel {
         poolUid: p.poolUid,
         ordinal: p.ordinal,
         isWalkover: p.isWalkover,
+        ...(p.movement ? { movement: p.movement } : {}),
         warnings: p.warnings,
         members,
         bracket: exportBracket,

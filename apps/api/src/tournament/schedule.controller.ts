@@ -1,8 +1,8 @@
 import { createDrawRun, type Db } from '@bagantkd/db';
-import { parseWeightClass, type SnapshotEntry } from '@bagantkd/intake';
+import { matchesScheduleCategory, type SnapshotEntry } from '@bagantkd/intake';
 import { ENGINE_VERSION, runDraw } from '@bagantkd/draw-engine';
 import type { RuleSet } from '@bagantkd/rules';
-import { parseDrawSeed } from '@bagantkd/shared';
+import { categoryKeyDims, parseDrawSeed } from '@bagantkd/shared';
 import { Body, Controller, Get, Inject, Param, Post, UseGuards } from '@nestjs/common';
 
 import type { Actor } from '../auth/actor';
@@ -27,20 +27,6 @@ interface SlotRowDb {
   readonly gender: string;
   readonly age_division_code: string;
   readonly weight_class_or_format: string;
-}
-
-function matchesSlotWeightOrFormat(dims: ReadonlyMap<string, string>, rawCell: string): boolean {
-  if (dims.get('WEIGHT_CLASS') === rawCell || dims.get('FORMAT') === rawCell) return true;
-  const parsed = parseWeightClass(rawCell);
-  return parsed.kind === 'CANONICAL' && dims.get('WEIGHT_CLASS') === parsed.code;
-}
-function categoryKeyDims(categoryKey: string): ReadonlyMap<string, string> {
-  const dims = new Map<string, string>();
-  for (const part of categoryKey.split('|').slice(1)) {
-    const eq = part.indexOf('=');
-    if (eq > 0) dims.set(part.slice(0, eq), part.slice(eq + 1));
-  }
-  return dims;
 }
 
 /**
@@ -117,50 +103,35 @@ export class ScheduleController {
 
     const parsedSeed = parseDrawSeed(seed);
 
-    // Idempotent per (tournament, seed, intake_snapshot): re-clicking "Lihat Bagan" when no
-    // participant data has changed returns the existing draw run, while any live participant edit
-    // produces a new intake_snapshot_id and therefore triggers/serves a remixed draw run.
-    const [existing] = await this.db.query<{ id: string }>(
-      `select id from draw_run
-       where tournament_id = $1 and seed = $2 and intake_snapshot_id = $3
-         and status not in ('FAILED', 'UNSAFE')
-       order by requested_at desc limit 1`,
-      [id, seed, snapshotRow.id],
-    );
-    if (existing) {
-      const [row] = await this.db.query<{ count: number }>(
-        `select jsonb_array_length(scope) as count from draw_run where id = $1`,
-        [existing.id],
-      );
-      return { drawRunId: existing.id, status: 'QUEUED', matchedCategoryCount: row?.count ?? 0 };
-    }
-
     const entries = snapshotRow.content.entries;
-    const plan = runDraw({
-      engineVersion: ENGINE_VERSION,
-      purpose: 'SIMULATION',
-      seed: parsedSeed,
-      ruleSet: ruleSetRow.snapshot,
-      entries,
-      scope: [],
-      assumptions: null,
-      bypassDataIssues: true,
-    });
-
-    const scope = plan.categories
-      .filter((c) => c.readiness === 'READY')
-      .filter((c) => {
-        const dims = categoryKeyDims(c.categoryKey);
-        return slotRows.some(
-          (row) =>
-            dims.get('DISCIPLINE') === row.discipline &&
-            dims.get('STREAM') === row.stream &&
-            dims.get('GENDER') === row.gender &&
-            dims.get('AGE_DIVISION') === row.age_division_code &&
-            matchesSlotWeightOrFormat(dims, row.weight_class_or_format),
+    const scheduledKeys = [
+      ...new Set(entries.flatMap((entry) => (entry.categoryKey ? [entry.categoryKey] : []))),
+    ]
+      .filter((key) => {
+        const dims = categoryKeyDims(key);
+        return slotRows.some((row) =>
+          matchesScheduleCategory(dims, row, ruleSetRow.snapshot.sourceVocabulary.format),
         );
       })
-      .map((c) => c.categoryKey);
+      .sort();
+    const plan =
+      scheduledKeys.length === 0
+        ? null
+        : runDraw({
+            engineVersion: ENGINE_VERSION,
+            purpose: 'SIMULATION',
+            seed: parsedSeed,
+            ruleSet: ruleSetRow.snapshot,
+            entries,
+            scope: scheduledKeys,
+            assumptions: null,
+            bypassDataIssues: true,
+          });
+
+    const scope = (plan?.categories ?? [])
+      .filter((c) => c.readiness === 'READY')
+      .map((c) => c.categoryKey)
+      .sort();
 
     if (scope.length === 0) {
       // A friendly, specific reason when the whole slot is simply out of this system's current scope
@@ -173,6 +144,17 @@ export class ScheduleController {
           : `Tidak ada kategori yang memiliki peserta terdaftar untuk arena ${arenaCode} hari ke-${dayNumber}.`;
       throw new ApiError('VALIDATION_ERROR', message);
     }
+
+    // The scope must still match the selected arena, even when a caller reuses a seed.
+    const [existing] = await this.db.query<{ id: string }>(
+      `select id from draw_run
+       where tournament_id = $1 and seed = $2 and intake_snapshot_id = $3 and rule_set_id = $4
+         and kind = 'CANDIDATE' and scope @> $5::jsonb and scope <@ $5::jsonb
+         and (status = 'SAFE' or (status in ('QUEUED', 'RUNNING') and engine_version = $6))
+       order by requested_at desc limit 1`,
+      [id, seed, snapshotRow.id, ruleSetRow.id, JSON.stringify(scope), ENGINE_VERSION],
+    );
+    if (existing) return { drawRunId: existing.id, status: 'QUEUED', matchedCategoryCount: scope.length };
 
     const created = await this.db.transaction((tx) =>
       createDrawRun(tx, {

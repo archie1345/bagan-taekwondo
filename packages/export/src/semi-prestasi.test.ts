@@ -78,19 +78,13 @@ describe('semiPrestasiFingerprintSubject', () => {
 });
 
 describe('exportTemplateVersionFor', () => {
-  it('gives the compact sheet its own template version and leaves every other type on v1', () => {
+  it('uses new versions for PDFs that print updated movements or match numbers', () => {
     expect(exportTemplateVersionFor('SEMI_PRESTASI_COMPACT_DRAW_SHEET')).toBe(
       SEMI_PRESTASI_COMPACT_TEMPLATE_VERSION,
     );
     expect(SEMI_PRESTASI_COMPACT_TEMPLATE_VERSION).not.toBe(EXPORT_TEMPLATE_VERSION);
-    for (const t of [
-      'TOURNAMENT_DRAW_BOOK',
-      'CATEGORY_DRAW',
-      'POOL_SHEET',
-      'BRACKET_SHEET',
-      'XLSX_WORKBOOK',
-    ]) {
-      expect(exportTemplateVersionFor(t)).toBe('v1');
-    }
+    expect(exportTemplateVersionFor('XLSX_WORKBOOK')).toBe('v1');
+    for (const t of ['TOURNAMENT_DRAW_BOOK', 'CATEGORY_DRAW', 'POOL_SHEET', 'BRACKET_SHEET'])
+      expect(exportTemplateVersionFor(t)).toBe('v2');
   });
 });

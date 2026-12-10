@@ -3,6 +3,8 @@ import { EXPORT_MODE_LABEL, revisionLifecycleLabel } from '../presentation.js';
 
 export interface RenderOptions {
   readonly mode: 'PREVIEW' | 'OFFICIAL';
+  readonly includeByeNumbers?: boolean;
+  readonly poolOrder?: readonly string[];
   /** ISO-8601 timestamp supplied by the caller — the renderer never reads the wall clock itself. */
   readonly generatedAt: string;
   /** Short, human-typeable verification string (e.g. the first 12 hex chars of the output fingerprint). */

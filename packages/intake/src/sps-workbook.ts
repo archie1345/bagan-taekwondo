@@ -2,7 +2,7 @@ import type { CategoryGender, Discipline, Stream } from '@bagantkd/domain';
 import type { RuleSet } from '@bagantkd/rules';
 
 import { KOLEKTIF_2026_COLUMNS } from './rows.js';
-import { normalizeDivision, vocabularyKey } from './normalize.js';
+import { normalizeDivision, parseWeightClass, vocabularyKey } from './normalize.js';
 
 /**
  * Reads the committee's own SPS spreadsheet ("Jadwal FIX" schedule tab and the "semi-prestasi"
@@ -39,6 +39,52 @@ export interface ScheduleRow {
 export interface ScheduleParseIssue {
   readonly sheetRow: number;
   readonly message: string;
+}
+
+const SCHEDULE_FORMAT_WORDS: Readonly<Record<string, string>> = {
+  PERORANGAN: 'INDIVIDUAL',
+  TUNGGAL: 'INDIVIDUAL',
+  PASANGAN: 'PAIR',
+  BEREGU: 'TEAM',
+};
+
+/** Read both raw legacy schedule cells and canonical codes the same way across draw, preview and export. */
+export function normalizeScheduleClass(
+  discipline: string,
+  raw: string,
+  formatVocabulary: Readonly<Record<string, string>>,
+): string {
+  if (discipline === 'KYORUGI') {
+    const parsed = parseWeightClass(raw);
+    return parsed.kind === 'CANONICAL' ? parsed.code : raw;
+  }
+  const key = vocabularyKey(raw);
+  return (
+    Object.entries(formatVocabulary).find(([label]) => vocabularyKey(label) === key)?.[1] ??
+    SCHEDULE_FORMAT_WORDS[key] ??
+    raw
+  );
+}
+
+export function matchesScheduleCategory(
+  dims: ReadonlyMap<string, string>,
+  row: {
+    stream: string;
+    discipline: string;
+    gender: string;
+    age_division_code: string;
+    weight_class_or_format: string;
+  },
+  formatVocabulary: Readonly<Record<string, string>>,
+): boolean {
+  return (
+    dims.get('STREAM') === row.stream &&
+    dims.get('DISCIPLINE') === row.discipline &&
+    dims.get('GENDER') === row.gender &&
+    dims.get('AGE_DIVISION') === row.age_division_code &&
+    dims.get(row.discipline === 'KYORUGI' ? 'WEIGHT_CLASS' : 'FORMAT') ===
+      normalizeScheduleClass(row.discipline, row.weight_class_or_format, formatVocabulary)
+  );
 }
 
 export interface ScheduleParseResult {

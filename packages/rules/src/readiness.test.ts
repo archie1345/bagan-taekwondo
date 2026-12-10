@@ -7,9 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { assessRuleSet, type RuleSetFinding } from './readiness.js';
 import type { RuleSet } from './schema.js';
 
-const fixturePath = fileURLToPath(
-  new URL('../../../fixtures/rulesets/class_under.json', import.meta.url),
-);
+const fixturePath = fileURLToPath(new URL('../../../fixtures/rulesets/class_under.json', import.meta.url));
 const loadFixture = (): RuleSet => JSON.parse(readFileSync(fixturePath, 'utf-8')) as RuleSet;
 const codes = (findings: readonly RuleSetFinding[], level?: RuleSetFinding['level']) =>
   findings.filter((f) => level === undefined || f.level === level).map((f) => f.code);
@@ -50,7 +48,9 @@ describe('provisional 2026 rule set', () => {
       'KYORUGI_SEMI_POOL/BELT',
       'KYORUGI_SEMI_POOL/HEIGHT',
       'KYORUGI_SEMI_POOL/WEIGHT',
+      'POOMSAE_SEMI_POOL/BELT',
       'POOMSAE_SEMI_POOL/HEIGHT',
+      'POOMSAE_SEMI_POOL/WEIGHT',
     ]);
     expect(codes(blockers)).toContain('RULE_SET_NOT_ACTIVE');
     expect(codes(blockers).filter((c) => c === 'VALUE_TBD')).toHaveLength(2);

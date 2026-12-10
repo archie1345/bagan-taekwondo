@@ -94,7 +94,9 @@ export class DrawRunController {
   async get(@Param('id') id: string): Promise<Record<string, unknown>> {
     const [row] = await this.db.query(
       `select id, tournament_id, rule_set_id, kind, status, seed, engine_version, rules_fingerprint, input_fingerprint, output_fingerprint,
-              scope, unsafe_reasons, dual_run_match, duration_ms, requested_by, requested_at, started_at, finished_at
+              scope, unsafe_reasons, dual_run_match, duration_ms, requested_by, requested_at, started_at, finished_at,
+              (select r.id from draw_revision r where r.draw_run_id = draw_run.id
+               order by r.revision_no desc limit 1) as revision_id
        from draw_run where id = $1`,
       [id],
     );

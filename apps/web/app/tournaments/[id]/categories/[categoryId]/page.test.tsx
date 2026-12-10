@@ -25,6 +25,7 @@ vi.mock('../../../../../lib/api', () => ({
     swapEntry: vi.fn(),
     movePool: vi.fn(),
   },
+  newIdempotencyKey: () => 'test-key',
   ApiClientError: class ApiClientError extends Error {
     constructor(
       readonly status: number,

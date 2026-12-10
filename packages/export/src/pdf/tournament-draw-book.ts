@@ -1,5 +1,11 @@
 import type { ExportCategory, ExportModel, ExportPool } from '../model.js';
-import { disciplineLabel, formatCategoryDisplayName, readinessLabel, warningLabel } from '../presentation.js';
+import {
+  disciplineLabel,
+  formatCategoryDisplayName,
+  humanizeCode,
+  readinessLabel,
+  warningLabel,
+} from '../presentation.js';
 import {
   esc,
   footerTemplate,
@@ -17,7 +23,8 @@ function warningsHtml(warnings: readonly string[]): string {
     .join('<br>')}</div>`;
 }
 
-function poolBlockHtml(p: ExportPool): string {
+function poolBlockHtml(p: ExportPool, categoryMovement: string | null): string {
+  const movement = p.movement ?? categoryMovement;
   const roster = p.members
     .map((e, i) => `<tr><td>${i + 1}</td><td>${esc(e.displayName)}</td><td>${esc(e.contingent)}</td></tr>`)
     .join('');
@@ -27,6 +34,7 @@ function poolBlockHtml(p: ExportPool): string {
   return `
     <div class="section">
       <h3>Pool ${p.ordinal}${p.isWalkover ? ' (Walkover)' : ''}</h3>
+      ${movement ? `<div class="meta">Gerakan: ${esc(humanizeCode(movement))}</div>` : ''}
       ${warningsHtml(p.warnings)}
       ${bracketNote}
       <table>
@@ -46,7 +54,7 @@ function categoryBlockHtml(c: ExportCategory, first: boolean): string {
       <div class="meta">
         <div>Peserta: ${c.participantCount} &middot; Status: ${esc(readinessLabel(c.readiness))}</div>
       </div>
-      ${c.pools.map(poolBlockHtml).join('') || '<div class="meta">Belum ada pool.</div>'}
+      ${c.pools.map((pool) => poolBlockHtml(pool, c.movement)).join('') || '<div class="meta">Belum ada pool.</div>'}
       <div class="tech-meta">Kunci kategori (teknis): ${esc(c.categoryKey)}</div>
     </div>
   `;

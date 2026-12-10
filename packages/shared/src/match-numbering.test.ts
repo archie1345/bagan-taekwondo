@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveMatchNumbers } from './match-numbering.js';
+import { resolveArenaMatchNumbers, resolveMatchNumbers } from './match-numbering.js';
 
 describe('resolveMatchNumbers', () => {
   it('numbers a fresh draw sequentially in canonical order when nothing is manually set', () => {
@@ -37,4 +37,56 @@ describe('resolveMatchNumbers', () => {
     expect(result.get('b')).toBe(3);
     expect(result.get('c')).toBe(1);
   });
+});
+
+it('reserves three slots for rest and reports a manual final that cuts the rest short', () => {
+  const matches = [
+    { matchUid: 'played', status: 'PENDING', displayNo: null, round: 1, position: 1 },
+    { matchUid: 'bye', status: 'WALKOVER', displayNo: null, round: 1, position: 2 },
+    { matchUid: 'final', status: 'PENDING', displayNo: null, round: 2, position: 1 },
+  ];
+  const pool = { id: 'pool', discipline: 'KYORUGI', isWalkover: false, bracket: { matches } };
+  const automatic = resolveArenaMatchNumbers([pool], true);
+  expect([...automatic.numbers]).toEqual([
+    ['played', 1],
+    ['final', 5],
+  ]);
+  expect(automatic.restConflict).toBe(false);
+
+  const pinned = resolveArenaMatchNumbers(
+    [
+      {
+        ...pool,
+        bracket: {
+          matches: matches.map((match) => (match.round === 2 ? { ...match, displayNo: 3 } : match)),
+        },
+      },
+    ],
+    true,
+  );
+  expect(pinned.numbers.get('final')).toBe(3);
+  expect(pinned.restConflict).toBe(true);
+});
+
+it('reserves a manually assigned BYE number when automatic BYE numbering is off', () => {
+  const pools = [1, 2, 3].map((number) => ({
+    id: `pool-${number}`,
+    discipline: 'KYORUGI',
+    isWalkover: number !== 3,
+    bracket: {
+      matches: [
+        {
+          matchUid: `match-${number}`,
+          status: number === 3 ? 'PENDING' : 'WALKOVER',
+          displayNo: number === 1 ? 1 : null,
+          round: 1,
+          position: 1,
+        },
+      ],
+    },
+  }));
+  const manual = resolveArenaMatchNumbers(pools, false).numbers;
+  expect(manual.get('pool-1')).toBe(1);
+  expect(manual.has('pool-2')).toBe(false);
+  expect(manual.get('match-3')).toBe(2);
 });

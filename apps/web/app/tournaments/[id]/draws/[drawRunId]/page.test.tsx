@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => searchParams,
 }));
 vi.mock('../../../../../lib/api', () => ({
-  api: { drawRun: vi.fn(), tournament: vi.fn() },
+  api: { drawRun: vi.fn() },
 }));
 vi.mock('../../../../../lib/dev-auth', () => ({ useDevAuth: vi.fn(() => ({ actorId: 'actor-1' })) }));
 
@@ -25,6 +25,7 @@ function renderIsolated(ui: React.ReactElement) {
 
 const baseRun = {
   id: 'run-1',
+  revision_id: null,
   tournament_id: 't1',
   rule_set_id: 'rs1',
   kind: 'CANDIDATE' as const,
@@ -59,22 +60,11 @@ describe('DrawRunPage — a waiting room, not a destination', () => {
   });
 
   it('redirects straight to the session page once SAFE, with no manual click', async () => {
-    vi.mocked(api.drawRun).mockResolvedValue({ ...baseRun, status: 'SAFE', unsafe_reasons: [] });
-    vi.mocked(api.tournament).mockResolvedValue({
-      id: 't1',
-      code: 'T1',
-      name: 'Piala Test',
-      eventStart: '2026-08-27',
-      eventEnd: '2026-08-30',
-      totalEntries: 0,
-      totalContingents: 0,
-      activeRuleSetStatus: 'ACTIVE',
-      latestDrawRun: null,
-      latestRevision: { id: 'rev-1', revision_no: 1, lifecycle: 'DRAFT', lock_version: 0 },
-      categoryCounts: { total: 0, ready: 0, blocked: 0 },
-      warningCount: 0,
-      errorCount: 0,
-      participantsNeedingReview: 0,
+    vi.mocked(api.drawRun).mockResolvedValue({
+      ...baseRun,
+      revision_id: 'rev-1',
+      status: 'SAFE',
+      unsafe_reasons: [],
     });
     renderIsolated(<DrawRunPage />);
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/tournaments/t1/sesi/rev-1'));
@@ -82,22 +72,11 @@ describe('DrawRunPage — a waiting room, not a destination', () => {
 
   it('forwards the dayNumber/arenaCode it was opened with onto the session redirect, so the session page can filter to that same slot', async () => {
     searchParams = new URLSearchParams({ dayNumber: '1', arenaCode: 'C' });
-    vi.mocked(api.drawRun).mockResolvedValue({ ...baseRun, status: 'SAFE', unsafe_reasons: [] });
-    vi.mocked(api.tournament).mockResolvedValue({
-      id: 't1',
-      code: 'T1',
-      name: 'Piala Test',
-      eventStart: '2026-08-27',
-      eventEnd: '2026-08-30',
-      totalEntries: 0,
-      totalContingents: 0,
-      activeRuleSetStatus: 'ACTIVE',
-      latestDrawRun: null,
-      latestRevision: { id: 'rev-1', revision_no: 1, lifecycle: 'DRAFT', lock_version: 0 },
-      categoryCounts: { total: 0, ready: 0, blocked: 0 },
-      warningCount: 0,
-      errorCount: 0,
-      participantsNeedingReview: 0,
+    vi.mocked(api.drawRun).mockResolvedValue({
+      ...baseRun,
+      revision_id: 'rev-1',
+      status: 'SAFE',
+      unsafe_reasons: [],
     });
     renderIsolated(<DrawRunPage />);
     await waitFor(() =>

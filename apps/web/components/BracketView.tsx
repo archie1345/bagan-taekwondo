@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import type { Bracket, BracketMatch, MatchFeeder } from '../lib/api';
+import type { Bracket, BracketMatch, EntryMovement, MatchFeeder } from '../lib/api';
+import { EntryMovementBadge } from './EntryMovementBadge';
 
 const genderWord = (g: string | null | undefined): string =>
   g === 'MALE' ? 'Putra' : g === 'FEMALE' ? 'Putri' : '·';
@@ -17,6 +18,7 @@ interface FeederRow {
   readonly kelamin: string;
   readonly kontingen: string;
   readonly entryId: string | null;
+  readonly movement?: EntryMovement;
 }
 
 function feederRow(feeder: MatchFeeder, bracket: Bracket): FeederRow | null {
@@ -31,6 +33,7 @@ function feederRow(feeder: MatchFeeder, bracket: Bracket): FeederRow | null {
       kelamin: genderWord(a?.gender),
       kontingen: slot.entry.contingent,
       entryId: slot.entry.entryId,
+      movement: slot.entry.movement,
     };
   }
   if (slot.bye_reason) return { idAtlet: '·', nama: 'BYE', kelamin: '·', kontingen: '·', entryId: null };
@@ -43,6 +46,7 @@ function feederRow(feeder: MatchFeeder, bracket: Bracket): FeederRow | null {
 interface CategoryLabels {
   readonly divisi: string;
   readonly kelas: string;
+  readonly gerakan?: string;
 }
 
 /**
@@ -105,7 +109,11 @@ function DisplayNoField({
       placeholder={match.resolvedDisplayNo != null ? String(match.resolvedDisplayNo) : 'No.'}
       value={draft}
       disabled={saving}
-      aria-label={`Nomor tampilan untuk pertandingan ronde ${match.round} nomor urut ${match.position}`}
+      aria-label={
+        match.status === 'WALKOVER'
+          ? 'Nomor BYE manual'
+          : `Nomor tampilan untuk pertandingan ronde ${match.round} nomor urut ${match.position}`
+      }
       onClick={(e) => e.stopPropagation()}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
@@ -123,21 +131,27 @@ function DisplayNoField({
  * repeats a name once it has advanced past round 1, and never shows an internal id/hash.
  */
 function MatchVertex({
+  byeDisplayNo,
+  editByeNumber,
   match,
   bracket,
   isLeaf,
   editable,
   savingMatchId,
   categoryLabels,
+  transferredByeEntryIds,
   onSetDisplayNo,
   onSwapEntries,
 }: {
+  byeDisplayNo?: number;
+  editByeNumber?: boolean;
   match: BracketMatch;
   bracket: Bracket;
   isLeaf: boolean;
   editable: boolean;
   savingMatchId: string | null;
   categoryLabels?: CategoryLabels;
+  transferredByeEntryIds: readonly string[];
   onSetDisplayNo?: (matchId: string, displayNo: number | null) => void;
   onSwapEntries?: (entryIdA: string, entryIdB: string) => void;
 }) {
@@ -147,10 +161,8 @@ function MatchVertex({
   const canDrag = isLeaf && editable && !!onSwapEntries;
   // A genuine bye pairing (one real entry, no opponent at all) is never drawn as a boxed pair with a
   // "BYE" placeholder row, matching the committee's own printed sheet (bracket-geometry.ts's export
-  // equivalent): only the real entry's own row renders, with no "No." field of its own either, since
-  // nothing was actually played here -- the advancing entry's line runs straight through to whatever
-  // match it actually plays (see useBracketLines' handling of a lone leaf row below).
-  const byeIdx = isLeaf ? [rowA, rowB].findIndex((r) => r?.nama === 'BYE') : -1;
+  // equivalent). A singleton pool can carry an arena number on its sole athlete's row.
+  const byeIdx = isLeaf && match.status === 'WALKOVER' ? [rowA, rowB].findIndex((r) => !r?.entryId) : -1;
   const isWalkoverLeaf = byeIdx !== -1 && !!([rowA, rowB][1 - byeIdx] ?? null)?.entryId;
   return (
     <div className="bracket-vertex" data-match-key={`${match.round}-${match.position}`}>
@@ -160,7 +172,7 @@ function MatchVertex({
             if (isWalkoverLeaf && i === byeIdx) return null;
             return (
               <div
-                className={`bracket-name-row${dragOverIdx === i ? ' bracket-name-row-over' : ''}`}
+                className={`bracket-name-row${categoryLabels?.gerakan ? ' bracket-name-row-poomsae' : ''}${dragOverIdx === i ? ' bracket-name-row-over' : ''}`}
                 key={i}
                 data-row-key={`${match.round}-${match.position}-${i}`}
                 draggable={canDrag && !!r?.entryId}
@@ -184,7 +196,13 @@ function MatchVertex({
                 {r ? (
                   <>
                     <code className="bracket-name-id">{r.idAtlet}</code>
-                    <span className="bracket-name-nama">{r.nama}</span>
+                    <span className="bracket-name-nama">
+                      {r.nama}
+                      <EntryMovementBadge
+                        movement={r.movement}
+                        transferredBye={r.entryId !== null && transferredByeEntryIds.includes(r.entryId)}
+                      />
+                    </span>
                     <span className="bracket-name-kelamin">{r.kelamin}</span>
                     <span className="bracket-name-divisi">
                       {r.nama === 'BYE' ? '' : (categoryLabels?.divisi ?? '·')}
@@ -192,6 +210,9 @@ function MatchVertex({
                     <span className="bracket-name-kelas">
                       {r.nama === 'BYE' ? '' : (categoryLabels?.kelas ?? '·')}
                     </span>
+                    {categoryLabels?.gerakan ? (
+                      <span className="bracket-name-gerakan">{r.entryId ? categoryLabels.gerakan : ''}</span>
+                    ) : null}
                     <span className="bracket-name-kontingen">{r.kontingen}</span>
                   </>
                 ) : null}
@@ -200,8 +221,14 @@ function MatchVertex({
           })}
         </div>
       ) : null}
-      {onSetDisplayNo && !isWalkoverLeaf ? (
+      {isWalkoverLeaf && !editByeNumber && byeDisplayNo != null ? (
+        <span className="match-display-no" aria-label="Nomor BYE">
+          {byeDisplayNo}
+        </span>
+      ) : null}
+      {onSetDisplayNo && (!isWalkoverLeaf || editByeNumber) ? (
         <DisplayNoField
+          key={`${match.id}:${match.displayNo ?? ''}`}
           match={match}
           editable={editable}
           saving={savingMatchId === match.id}
@@ -220,6 +247,8 @@ function MatchVertex({
  * single pool's bracket, so recursion starts there.
  */
 function BracketNode({
+  byeDisplayNo,
+  editByeNumber,
   round,
   position,
   minRound,
@@ -228,9 +257,12 @@ function BracketNode({
   editable,
   savingMatchId,
   categoryLabels,
+  transferredByeEntryIds,
   onSetDisplayNo,
   onSwapEntries,
 }: {
+  byeDisplayNo?: number;
+  editByeNumber?: boolean;
   round: number;
   position: number;
   minRound: number;
@@ -239,6 +271,7 @@ function BracketNode({
   editable: boolean;
   savingMatchId: string | null;
   categoryLabels?: CategoryLabels;
+  transferredByeEntryIds: readonly string[];
   onSetDisplayNo?: (matchId: string, displayNo: number | null) => void;
   onSwapEntries?: (entryIdA: string, entryIdB: string) => void;
 }) {
@@ -246,12 +279,15 @@ function BracketNode({
   if (!match) return null;
   const vertex = (
     <MatchVertex
+      byeDisplayNo={byeDisplayNo}
+      editByeNumber={editByeNumber}
       match={match}
       bracket={bracket}
       isLeaf={round === minRound}
       editable={editable}
       savingMatchId={savingMatchId}
       categoryLabels={categoryLabels}
+      transferredByeEntryIds={transferredByeEntryIds}
       onSetDisplayNo={onSetDisplayNo}
       onSwapEntries={onSwapEntries}
     />
@@ -280,6 +316,7 @@ function BracketNode({
           editable={editable}
           savingMatchId={savingMatchId}
           categoryLabels={categoryLabels}
+          transferredByeEntryIds={transferredByeEntryIds}
           onSetDisplayNo={onSetDisplayNo}
           onSwapEntries={onSwapEntries}
         />
@@ -292,6 +329,7 @@ function BracketNode({
           editable={editable}
           savingMatchId={savingMatchId}
           categoryLabels={categoryLabels}
+          transferredByeEntryIds={transferredByeEntryIds}
           onSetDisplayNo={onSetDisplayNo}
           onSwapEntries={onSwapEntries}
         />
@@ -521,17 +559,23 @@ function useBracketLines(
 }
 
 export function BracketView({
+  byeDisplayNo,
+  editByeNumber,
   bracket,
   editable = false,
   savingMatchId = null,
   categoryLabels,
+  transferredByeEntryIds = [],
   onSetDisplayNo,
   onSwapEntries,
 }: {
+  byeDisplayNo?: number;
+  editByeNumber?: boolean;
   bracket: Bracket;
   editable?: boolean;
   savingMatchId?: string | null;
   categoryLabels?: CategoryLabels;
+  transferredByeEntryIds?: readonly string[];
   onSetDisplayNo?: (matchId: string, displayNo: number | null) => void;
   /** Drag one round-1 athlete's row onto another's to swap their bracket slots (SwapEntry command). */
   onSwapEntries?: (entryIdA: string, entryIdB: string) => void;
@@ -555,6 +599,8 @@ export function BracketView({
       <div className="bracket-tree" ref={treeRef}>
         <canvas className="bracket-lines-canvas" ref={canvasRef} aria-hidden="true" />
         <BracketNode
+          byeDisplayNo={byeDisplayNo}
+          editByeNumber={editByeNumber}
           round={maxRound}
           position={1}
           minRound={minRound}
@@ -563,6 +609,7 @@ export function BracketView({
           editable={editable}
           savingMatchId={savingMatchId}
           categoryLabels={categoryLabels}
+          transferredByeEntryIds={transferredByeEntryIds}
           onSetDisplayNo={onSetDisplayNo}
           onSwapEntries={onSwapEntries}
         />

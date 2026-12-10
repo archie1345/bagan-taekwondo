@@ -44,7 +44,8 @@ function warningsHtml(warnings: readonly string[]): string {
     .join('<br>')}</div>`;
 }
 
-function poolSummaryHtml(p: ExportPool): string {
+function poolSummaryHtml(p: ExportPool, categoryMovement: string | null): string {
+  const movement = p.movement ?? categoryMovement;
   const roster = p.members
     .map((e, i) => `<tr><td>${i + 1}</td><td>${esc(e.displayName)}</td><td>${esc(e.contingent)}</td></tr>`)
     .join('');
@@ -54,6 +55,7 @@ function poolSummaryHtml(p: ExportPool): string {
   return `
     <div class="section">
       <h3>Pool ${p.ordinal}${p.isWalkover ? ' (Walkover)' : ''}</h3>
+      ${movement ? `<div class="meta">Gerakan: ${esc(humanizeCode(movement))}</div>` : ''}
       ${warningsHtml(p.warnings)}
       ${bracketNote}
       <table>
@@ -87,7 +89,7 @@ export async function renderCategoryDrawPdf(
     ${metaBlockHtml(model, opts)}
     ${qualitySummary ? `<div class="warn">${esc(qualitySummary)}</div>` : ''}
     <table>${categoryInfoRows(category)}</table>
-    ${category.pools.map(poolSummaryHtml).join('')}
+    ${category.pools.map((pool) => poolSummaryHtml(pool, category.movement)).join('')}
     <div class="tech-meta">Kunci kategori (teknis): ${esc(category.categoryKey)}</div>
   `;
   return renderHtmlToPdf(pageShell(displayName, body, opts), {

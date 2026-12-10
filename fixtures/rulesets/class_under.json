@@ -1656,22 +1656,37 @@
       "contingentKey": "EXACT",
       "localSearchBudgetPerEntry": 200,
       "belt": {
-        "policy": "DISABLED",
+        "policy": "SOFT",
         "schemeCode": null,
         "provenance": {
           "source": "STAKEHOLDER",
-          "note": "Q5: belt separation is enforced by the MOVEMENT partition dimension."
+          "note": "Proposal Best of the Best 2026: prioritize matching geup; when no suitable same-geup opponent exists, allow adjacent geup and use the lower-geup poomsae."
         }
       },
       "tolerances": [
         {
+          "dimension": "BELT",
+          "ageDivisionCode": null,
+          "active": true,
+          "ideal": 1,
+          "idealProvenance": {
+            "source": "STAKEHOLDER",
+            "note": "Proposal Best of the Best 2026: group by closest belt level before weight and height."
+          },
+          "max": {
+            "status": "UNSET"
+          },
+          "linearWeightPermille": 1000,
+          "overflowWeightPermille": 4000
+        },
+        {
           "dimension": "WEIGHT",
           "ageDivisionCode": null,
-          "active": false,
+          "active": true,
           "ideal": 5000,
           "idealProvenance": {
             "source": "STAKEHOLDER",
-            "note": "Q5: weight disabled by default for poomsae semi prestasi (2026 evidence); configurable."
+            "note": "Proposal Best of the Best 2026: group by nearest body weight after age and belt."
           },
           "max": {
             "status": "UNSET"
@@ -1687,21 +1702,6 @@
           "idealProvenance": {
             "source": "STAKEHOLDER",
             "note": "Q2: ideal height range 5 cm."
-          },
-          "max": {
-            "status": "UNSET"
-          },
-          "linearWeightPermille": 1000,
-          "overflowWeightPermille": 4000
-        },
-        {
-          "dimension": "BELT",
-          "ageDivisionCode": null,
-          "active": false,
-          "ideal": 1,
-          "idealProvenance": {
-            "source": "ENGINEERING_DEFAULT",
-            "note": "Inactive: the movement partition already limits belt spread."
           },
           "max": {
             "status": "UNSET"
@@ -1811,7 +1811,7 @@
       "discipline": "POOMSAE",
       "format": "INDIVIDUAL",
       "genderMode": "BY_ENTRY",
-      "dimensions": [        "STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT", "MOVEMENT"],
+      "dimensions": [        "STREAM", "DISCIPLINE", "AGE_DIVISION", "GENDER", "FORMAT"],
       "drawFormat": "POOLED_SINGLE_ELIMINATION",
       "poolPolicyCode": "POOMSAE_SEMI_POOL",
       "movementMapCode": "POOMSAE_SEMI_MOVEMENT",

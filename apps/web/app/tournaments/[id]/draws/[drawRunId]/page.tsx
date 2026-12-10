@@ -28,12 +28,7 @@ export default function DrawRunPage() {
     refreshInterval: (latest) =>
       latest && (latest.status === 'QUEUED' || latest.status === 'RUNNING') ? 1500 : 0,
   });
-  const { data: tournament } = useApiSWR(
-    actorId && run?.status === 'SAFE' ? ['tournament', id, actorId] : null,
-    () => api.tournament(actorId, id),
-  );
-
-  const revisionId = tournament?.latestRevision?.id ?? null;
+  const revisionId = run?.revision_id;
 
   useEffect(() => {
     if (run?.status === 'SAFE' && revisionId) {

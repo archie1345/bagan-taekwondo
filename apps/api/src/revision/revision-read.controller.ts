@@ -1,6 +1,7 @@
-import { loadEffectiveAthletes, type Db } from '@bagantkd/db';
-import { parseWeightClass } from '@bagantkd/intake';
-import { compareCategoriesByWeightClass, resolveMatchNumbers } from '@bagantkd/shared';
+import { loadByeTransferHistory, loadEffectiveAthletes, loadEntryMovements, resolvePoolByeTransfers, type Db } from '@bagantkd/db';
+import { matchesScheduleCategory } from '@bagantkd/intake';
+import type { RuleSet } from '@bagantkd/rules';
+import { categoryKeyDims, compareCategoriesByWeightClass, resolveMatchNumbers } from '@bagantkd/shared';
 import { Controller, Get, Inject, Param, Query, UseGuards } from '@nestjs/common';
 
 import { ActorGuard } from '../auth/actor.guard';
@@ -13,18 +14,6 @@ function sessionCategorySort(a: { category_key: string; gender: string }, b: typ
     { categoryKey: a.category_key, gender: a.gender },
     { categoryKey: b.category_key, gender: b.gender },
   );
-}
-
-/** `categoryKey` is `TEMPLATE|DIM=VALUE|DIM=VALUE|...` (packages/intake/src/categories.ts,
- * `deriveCategory`) -- a plain lookup, not a re-derivation. Duplicated from
- * schedule.controller.ts's own copy rather than shared, matching that file's existing pattern. */
-function categoryKeyDims(categoryKey: string): ReadonlyMap<string, string> {
-  const dims = new Map<string, string>();
-  for (const part of categoryKey.split('|').slice(1)) {
-    const eq = part.indexOf('=');
-    if (eq > 0) dims.set(part.slice(0, eq), part.slice(eq + 1));
-  }
-  return dims;
 }
 
 interface EntryDisplay {
@@ -138,8 +127,13 @@ export class RevisionReadController {
     @Query('dayNumber') dayNumberRaw?: string,
     @Query('arenaCode') arenaCode?: string,
   ): Promise<readonly Record<string, unknown>[]> {
-    const [rev] = await this.db.query<{ draw_run_id: string; tournament_id: string }>(
-      `select draw_run_id, tournament_id from draw_revision where id = $1`,
+    const [rev] = await this.db.query<{
+      draw_run_id: string;
+      tournament_id: string;
+      format_vocabulary: RuleSet['sourceVocabulary']['format'];
+    }>(
+      `select r.draw_run_id, r.tournament_id, d.rules_snapshot->'sourceVocabulary'->'format' as format_vocabulary
+       from draw_revision r join draw_run d on d.id = r.draw_run_id where r.id = $1`,
       [id],
     );
     if (!rev) throw new ApiError('REVISION_NOT_FOUND');
@@ -152,9 +146,12 @@ export class RevisionReadController {
       format: string;
       gender: string;
       movement: string | null;
+      supports_pools: boolean;
     }>(
-      `select rc.category_id, c.category_key, c.stream, c.discipline, c.format, c.gender, c.movement
+      `select rc.category_id, c.category_key, c.stream, c.discipline, c.format, c.gender, c.movement,
+              t.draw_format = 'POOLED_SINGLE_ELIMINATION' as supports_pools
        from draw_run_category rc join category c on c.id = rc.category_id
+       join rule_category_template t on t.id = c.template_id
        where rc.draw_run_id = $1 order by c.category_key`,
       [rev.draw_run_id],
     );
@@ -175,18 +172,7 @@ export class RevisionReadController {
       );
       categories = categories.filter((c) => {
         const dims = categoryKeyDims(c.category_key);
-        return slotRows.some(
-          (row) =>
-            dims.get('DISCIPLINE') === row.discipline &&
-            dims.get('STREAM') === row.stream &&
-            dims.get('GENDER') === row.gender &&
-            dims.get('AGE_DIVISION') === row.age_division_code &&
-            (dims.get('WEIGHT_CLASS') === row.weight_class_or_format ||
-              dims.get('FORMAT') === row.weight_class_or_format ||
-              (parseWeightClass(row.weight_class_or_format).kind === 'CANONICAL' &&
-                dims.get('WEIGHT_CLASS') ===
-                  (parseWeightClass(row.weight_class_or_format) as { code: string }).code)),
-        );
+        return slotRows.some((row) => matchesScheduleCategory(dims, row, rev.format_vocabulary ?? {}));
       });
     }
 
@@ -214,10 +200,14 @@ export class RevisionReadController {
         )
       : [];
     const entryIds = [...new Set(members.map((m) => m.entry_id))];
+    const [byeTransferHistory, movements] = await Promise.all([
+      loadByeTransferHistory(this.db, id),
+      loadEntryMovements(this.db, id),
+    ]);
     const entries: EntryDisplay[] = entryIds.length
       ? await this.loadEntryDisplays(entryIds, rev.tournament_id)
       : [];
-    const entryById = new Map(entries.map((e) => [e.entryId, e]));
+    const entryById = new Map(entries.map((e) => [e.entryId, { ...e, movement: movements.get(e.entryId) }]));
 
     const brackets = poolIds.length
       ? await this.db.query<{
@@ -297,6 +287,7 @@ export class RevisionReadController {
       pools: pools
         .filter((p) => p.category_id === c.category_id)
         .map((p) => {
+          const poolMembers = members.filter((m) => m.pool_id === p.id);
           const bracket = brackets.find((b) => b.pool_id === p.id) ?? null;
           const bracketSlots = bracket
             ? slots
@@ -337,10 +328,14 @@ export class RevisionReadController {
             ordinal: p.ordinal,
             isWalkover: p.is_walkover,
             explanation: p.explanation,
-            members: members
-              .filter((m) => m.pool_id === p.id)
+            byeTransfers: resolvePoolByeTransfers(
+              p.explanation,
+              poolMembers.map((m) => m.entry_id),
+              byeTransferHistory,
+            ),
+            members: poolMembers
               .map((m) => entryById.get(m.entry_id))
-              .filter((e): e is EntryDisplay => !!e),
+              .filter((e) => e !== undefined),
             bracket: bracket
               ? {
                   id: bracket.id,

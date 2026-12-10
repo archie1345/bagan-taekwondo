@@ -61,7 +61,7 @@ export function friendlyCommandRefusal(result: {
   switch (result.code) {
     case 'INVALID_COMMAND':
       if (result.message.includes('cannot cross categories'))
-        return 'Peserta tidak bisa dipindah ke kategori (kelas berat) yang berbeda dari sini — itu perubahan kelas, bukan sekadar pindah pool, dan belum didukung sistem ini.';
+        return 'Untuk pindah kelas berat Kyorugi, seret peserta ke pool kelas tujuan di layar Cek & Atur Bagan.';
       return null;
     case 'HARD_CONSTRAINT_VIOLATED': {
       const codes = result.verdict?.level === 'RED' ? result.verdict.hardViolations : [];

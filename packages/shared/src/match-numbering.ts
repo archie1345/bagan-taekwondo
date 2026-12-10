@@ -51,3 +51,117 @@ export function resolveMatchNumbers(matches: readonly MatchNumberInput[]): Reado
   }
   return result;
 }
+
+/** Three slots between a played Kyorugi match and the next match for its winner. */
+export const KYORUGI_REST_SLOTS = 3;
+const KYORUGI_ROUND_GAP = KYORUGI_REST_SLOTS + 1;
+
+/** Keep unsorted or newly created pools in their original order after the explicitly sorted pools. */
+export function orderArenaPools<T extends { readonly poolUid: string }>(
+  pools: readonly T[],
+  poolOrder: readonly string[] = [],
+): readonly T[] {
+  if (poolOrder.length === 0) return pools;
+  const rank = new Map(poolOrder.map((uid, index) => [uid, index]));
+  return [...pools].sort((a, b) => (rank.get(a.poolUid) ?? rank.size) - (rank.get(b.poolUid) ?? rank.size));
+}
+
+interface ArenaMatch {
+  readonly id: string;
+  readonly displayNo: number | null;
+  readonly feeders: readonly string[];
+}
+
+/** Pools are passed in arena order. Internal BYEs require no rest because nobody competed. */
+export function resolveArenaMatchNumbers(
+  pools: readonly {
+    readonly id: string;
+    readonly discipline: string;
+    readonly isWalkover: boolean;
+    readonly bracket: {
+      readonly matches: readonly {
+        readonly matchUid: string;
+        readonly status: string;
+        readonly displayNo: number | null;
+        readonly round: number;
+        readonly position: number;
+      }[];
+    } | null;
+  }[],
+  includeByeNumbers: boolean,
+): { readonly numbers: ReadonlyMap<string, number>; readonly restConflict: boolean } {
+  const entries = pools.flatMap((pool): ArenaMatch[] => {
+    if (pool.isWalkover) {
+      const displayNo = pool.bracket?.matches[0]?.displayNo ?? null;
+      return includeByeNumbers || displayNo !== null ? [{ id: pool.id, displayNo, feeders: [] }] : [];
+    }
+    const played = (pool.bracket?.matches ?? [])
+      .filter((match) => match.status !== 'WALKOVER')
+      .sort((a, b) => a.round - b.round || a.position - b.position);
+    const byPosition = new Map(played.map((match) => [`${match.round}/${match.position}`, match.matchUid]));
+    return played.map((match) => ({
+      id: match.matchUid,
+      displayNo: match.displayNo,
+      feeders:
+        pool.discipline === 'KYORUGI' && match.round > 1
+          ? [2 * match.position - 1, 2 * match.position].flatMap((position) => {
+              const uid = byPosition.get(`${match.round - 1}/${position}`);
+              return uid ? [uid] : [];
+            })
+          : [],
+    }));
+  });
+  if (entries.every((entry) => entry.feeders.length === 0)) {
+    return {
+      numbers: resolveMatchNumbers(entries.map((entry, index) => ({ ...entry, order: [index] }))),
+      restConflict: false,
+    };
+  }
+  const numbers = new Map<string, number>();
+  const used = new Set<number>();
+  const latest = new Map<string, number>();
+  // Work backwards from manual numbers so an automatic feeder can be placed in time for its final.
+  for (const entry of [...entries].reverse()) {
+    if (entry.displayNo !== null) {
+      numbers.set(entry.id, entry.displayNo);
+      used.add(entry.displayNo);
+    }
+    const deadline = Math.min(entry.displayNo ?? Infinity, latest.get(entry.id) ?? Infinity);
+    if (deadline === Infinity) continue;
+    for (const feeder of entry.feeders)
+      latest.set(feeder, Math.min(latest.get(feeder) ?? Infinity, deadline - KYORUGI_ROUND_GAP));
+  }
+  const pending = entries.filter((entry) => entry.displayNo === null);
+  const earliest = (entry: ArenaMatch) =>
+    Math.max(1, ...entry.feeders.map((feeder) => (numbers.get(feeder) ?? Infinity) + KYORUGI_ROUND_GAP));
+  let slot = 1;
+  while (pending.length > 0) {
+    while (used.has(slot)) slot += 1;
+    let readyIndex = -1;
+    let nextReadySlot = Infinity;
+    for (const [index, entry] of pending.entries()) {
+      const available = earliest(entry);
+      nextReadySlot = Math.min(nextReadySlot, available);
+      if (available > slot) continue;
+      const current = pending[readyIndex];
+      if (
+        !current ||
+        (latest.get(entry.id) ?? Infinity) < (latest.get(current.id) ?? Infinity) ||
+        ((latest.get(entry.id) ?? Infinity) === (latest.get(current.id) ?? Infinity) &&
+          entry.feeders.length > 0 &&
+          current.feeders.length === 0)
+      ) {
+        readyIndex = index;
+      }
+    }
+    if (readyIndex < 0) {
+      slot = nextReadySlot;
+      continue;
+    }
+    const [entry] = pending.splice(readyIndex, 1);
+    if (entry) numbers.set(entry.id, slot);
+    slot += 1;
+  }
+  const restConflict = entries.some((entry) => (numbers.get(entry.id) ?? Infinity) < earliest(entry));
+  return { numbers, restConflict };
+}

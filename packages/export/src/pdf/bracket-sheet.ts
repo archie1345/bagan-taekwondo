@@ -1,5 +1,5 @@
 import type { ExportBracket, ExportBracketSlot, ExportFeeder, ExportMatch, ExportModel } from '../model.js';
-import { formatOperatorCategoryTitle, matchStatusLabel } from '../presentation.js';
+import { formatOperatorCategoryTitle, humanizeCode, matchStatusLabel } from '../presentation.js';
 import { renderBracketSvg } from './bracket-svg.js';
 import { tileBracketMatches, type BracketTile } from './bracket-tiling.js';
 import {
@@ -114,12 +114,14 @@ export async function renderBracketSheetPdf(
 
   const tiles = tileBracketMatches(pool.bracket);
   const displayName = formatOperatorCategoryTitle(category);
+  const movement = pool.movement ?? category.movement;
   const title = `Bagan Pertandingan · ${displayName} · Pool ${pool.ordinal}`;
   const body = `
     <div class="doc-kicker">Bagan Pertandingan</div>
     <h1>${esc(displayName)}</h1>
     ${metaBlockHtml(model, opts)}
     <div class="meta">Pool ${pool.ordinal}</div>
+    ${movement ? `<div class="meta">Gerakan: ${esc(humanizeCode(movement))}</div>` : ''}
     ${visualBracketHtml(tiles, pool.bracket)}
     ${daftarPertandinganHtml(pool.bracket, tiles.length > 1)}
   `;

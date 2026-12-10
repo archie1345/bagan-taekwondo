@@ -62,11 +62,12 @@ function poomsaeRow(
   const beltCell = official
     ? ''
     : `<td>${esc(joinAthleteField(e, (a) => beltDisplay(a.beltCode, a.beltLabel)))}</td>`;
+  const movement = pool.movement ?? category.movement;
   return `<tr>
     <td class="num">${positionOf(pool, e, index)}</td>
     <td>${esc(e.displayName)}</td>
     <td>${esc(e.contingent)}</td>
-    <td>${esc(category.movement ? humanizeCode(category.movement) : MISSING_VALUE)}</td>
+    <td>${esc(movement ? humanizeCode(movement) : MISSING_VALUE)}</td>
     <td>${esc(formatLabel(category.format))}</td>
     <td>${esc(genderLabel(category.gender))}</td>
     ${beltCell}

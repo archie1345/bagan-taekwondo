@@ -1,4 +1,5 @@
 import { DomainError } from '@bagantkd/shared';
+import type { SessionExportOptions } from '@bagantkd/export';
 
 import type { Db } from './db.js';
 import type { SqlExecutor } from './intake-repository.js';
@@ -30,6 +31,7 @@ export interface ExportArtifactRow {
   readonly status: ExportRowStatus;
   readonly sourceFingerprint: string;
   readonly parametersFingerprint: string;
+  readonly sessionOptions: SessionExportOptions | null;
   readonly outputFingerprint: string | null;
   readonly fileSha256: string | null;
   readonly engineVersion: string;
@@ -60,6 +62,7 @@ interface ExportArtifactDbRow {
   readonly status: ExportRowStatus;
   readonly source_fingerprint: string;
   readonly parameters_fingerprint: string;
+  readonly session_options: SessionExportOptions | null;
   readonly output_fingerprint: string | null;
   readonly file_sha256: string | null;
   readonly engine_version: string;
@@ -91,6 +94,7 @@ function toRow(r: ExportArtifactDbRow): ExportArtifactRow {
     status: r.status,
     sourceFingerprint: r.source_fingerprint,
     parametersFingerprint: r.parameters_fingerprint,
+    sessionOptions: r.session_options,
     outputFingerprint: r.output_fingerprint,
     fileSha256: r.file_sha256,
     engineVersion: r.engine_version,
@@ -108,7 +112,7 @@ function toRow(r: ExportArtifactDbRow): ExportArtifactRow {
 }
 
 const SELECT_COLUMNS = `id, tournament_id, draw_run_id, revision_id, revision_no, export_type, format, mode,
-  scope_type, category_id, pool_id, status, source_fingerprint, parameters_fingerprint, output_fingerprint,
+  scope_type, category_id, pool_id, status, source_fingerprint, parameters_fingerprint, session_options, output_fingerprint,
   file_sha256, engine_version, template_version, storage_key, filename, size_bytes, error_code, error_message,
   requested_by, requested_at, started_at, generated_at`;
 
@@ -127,6 +131,7 @@ export interface CreateExportRequestArgs {
   readonly sourceFingerprint: string;
   /** Identifies the normalized request itself: export type, format, mode, locale, template version. */
   readonly parametersFingerprint: string;
+  readonly sessionOptions?: SessionExportOptions;
   readonly engineVersion: string;
   readonly templateVersion: string;
   readonly requestedBy: string;
@@ -167,8 +172,8 @@ export async function createExportRequest(
   const rows = await tx.query<{ id: string }>(
     `insert into export_artifact (tournament_id, draw_run_id, revision_id, revision_no, export_type, format, mode,
        scope_type, category_id, pool_id, source_fingerprint, parameters_fingerprint, engine_version,
-       template_version, requested_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+       template_version, requested_by, session_options)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb)
      returning id`,
     [
       args.tournamentId,
@@ -186,6 +191,7 @@ export async function createExportRequest(
       args.engineVersion,
       args.templateVersion,
       args.requestedBy,
+      args.sessionOptions ? JSON.stringify(args.sessionOptions) : null,
     ],
   );
   const row = rows[0];

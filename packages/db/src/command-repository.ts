@@ -16,6 +16,7 @@ import {
   type BracketEntry,
   type PoolEntry,
 } from '@bagantkd/draw-engine';
+import { lowestGeupMovement } from '@bagantkd/intake';
 import { assessRuleSet, type RuleSet } from '@bagantkd/rules';
 import {
   compareStrings,
@@ -28,6 +29,8 @@ import {
 
 import { appendAuditEvent, isAuditChainRace, tournamentChainKey } from './audit-repository.js';
 import type { Db } from './db.js';
+import { restoreOriginalDraw } from './draw-run-repository.js';
+import { readEditorState, restoreEditorChange } from './editor-history.js';
 import type { SqlExecutor } from './intake-repository.js';
 import { loadEffectiveAthletes } from './live-correction-repository.js';
 
@@ -161,11 +164,17 @@ async function rebuildPoolBracket(
   tx: SqlExecutor,
   args: { revisionId: string; poolId: string; seed: string; budgetPerEntry: number },
 ): Promise<void> {
-  const [pool] = await tx.query<{ ordinal: number; category_key: string; bye_policy: string | null }>(
-    `select p.ordinal, c.category_key, t.bye_policy
-     from pool p join category c on c.id = p.category_id join draw_run r on r.id = (select draw_run_id from draw_revision where id = $2)
-     join rule_category_template t on t.rule_set_id = c.rule_set_id and t.code = (select code from rule_category_template where id = c.template_id)
-     where p.id = $1`,
+  const [pool] = await tx.query<{
+    ordinal: number;
+    category_key: string;
+    bye_policy: string | null;
+    template_code: string;
+    explanation: readonly { code?: string }[];
+  }>(
+    `select p.ordinal, p.explanation, c.category_key, t.bye_policy, t.code as template_code
+     from pool p join category c on c.id = p.category_id
+     join rule_category_template t on t.id = c.template_id
+     where p.id = $1 and p.revision_id = $2`,
     [args.poolId, args.revisionId],
   );
   const [run] = await tx.query<{ rules_snapshot: RuleSet }>(
@@ -191,6 +200,23 @@ async function rebuildPoolBracket(
      where pm.pool_id = $1`,
     [args.poolId],
   );
+  const rules = run?.rules_snapshot;
+  const template = rules?.categoryTemplates.find((candidate) => candidate.code === pool?.template_code);
+  if (pool && rules && template?.discipline === 'POOMSAE' && template.stream === 'SEMI_PRESTASI') {
+    const movement = lowestGeupMovement(
+      rules,
+      template.movementMapCode,
+      members.map((member) => member.belt_code),
+    );
+    const explanation = [
+      ...pool.explanation.filter((reason) => reason.code !== 'POOMSAE_MOVEMENT_ASSIGNED'),
+      ...(movement ? [{ code: 'POOMSAE_MOVEMENT_ASSIGNED', params: movement }] : []),
+    ];
+    await tx.query(`update pool set explanation = $2::jsonb where id = $1`, [
+      args.poolId,
+      JSON.stringify(explanation),
+    ]);
+  }
   if (members.length === 0) {
     await tx.query(`delete from match where bracket_id in (select id from bracket where pool_id = $1)`, [
       args.poolId,
@@ -296,6 +322,109 @@ async function poolOfEntry(
   return row ? { poolId: row.pool_id, categoryId: row.category_id } : null;
 }
 
+type PoolExplanationItem = { code?: string; params?: Readonly<Record<string, unknown>> };
+
+function poolExplanationItems(value: unknown): PoolExplanationItem[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is PoolExplanationItem => !!item && typeof item === 'object')
+    : [];
+}
+
+function transferredByeIds(explanation: unknown): string[] {
+  return poolExplanationItems(explanation)
+    .filter((item) => item.code === 'BYE_TRANSFERRED' && typeof item.params?.['entryId'] === 'string')
+    .map((item) => item.params!['entryId'] as string);
+}
+
+export type EntryMovement = 'POOL_MOVE' | 'CLASS_CHANGE' | 'BYE_MERGE' | 'BYE_SPLIT' | 'SWAP';
+
+const activeEditorEvents = `with latest_restore as (
+  select distinct on (correlation_id) correlation_id, after->>'historyDirection' as direction
+  from audit_event where subject_id = $1 and action = 'RESTORE_EDITOR_CHANGE'
+  order by correlation_id, seq desc
+), active_events as (
+  select a.command_id, a.seq, a.action, a.after->'touchedPools' as touched_pools
+  from audit_event a left join latest_restore r on r.correlation_id = a.command_id::text
+  where a.subject_id = $1 and r.direction is distinct from 'UNDO'
+)`;
+
+/** Read the latest applied movement for each participant, including both sides of a swap. */
+export async function loadEntryMovements(
+  tx: SqlExecutor,
+  revisionId: string,
+): Promise<ReadonlyMap<string, EntryMovement>> {
+  const rows = await tx.query<{ entry_id: string; movement: EntryMovement }>(
+    `${activeEditorEvents}
+     select distinct on (participant.entry_id) participant.entry_id,
+       case
+         when c.type = 'SWAP_ENTRIES' then 'SWAP'
+         when c.payload->>'changeWeightClass' = 'true' then 'CLASS_CHANGE'
+         when c.payload->>'mergeBye' = 'true' then 'BYE_MERGE'
+         when c.payload->>'splitBye' = 'true' then 'BYE_SPLIT'
+         else 'POOL_MOVE'
+       end as movement
+     from draw_command c
+     join active_events a on a.command_id = c.id
+     cross join lateral (values (c.payload->>'entryId'), (c.payload->>'entryA'), (c.payload->>'entryB'))
+       as participant(entry_id)
+     where c.base_revision_id = $1 and c.outcome = 'APPLIED' and participant.entry_id is not null
+       and (c.type = 'SWAP_ENTRIES' or (c.type = 'MOVE_ENTRY' and a.touched_pools->>1 is not null))
+       and a.seq > coalesce((select max(seq) from active_events where action = 'RESET_DRAW'), 0)
+     order by participant.entry_id, a.seq desc`,
+    [revisionId],
+  );
+  return new Map(rows.map((row) => [row.entry_id, row.movement]));
+}
+
+/** The current BYE transfer for each entry, including merges saved before pool markers worked. */
+export async function loadByeTransferHistory(
+  tx: SqlExecutor,
+  revisionId: string,
+): Promise<ReadonlyMap<string, string | null>> {
+  const rows = await tx.query<{ entry_id: string; origin_pool_uid: string | null }>(
+    `${activeEditorEvents}
+     select distinct on (c.payload->>'entryId')
+       c.payload->>'entryId' as entry_id,
+       case when c.payload->>'mergeBye' = 'true' then origin.pool_uid end as origin_pool_uid
+     from draw_command c
+     join active_events a on a.command_id = c.id
+     left join pool origin on origin.revision_id = c.base_revision_id
+       and origin.id::text = a.touched_pools->>0
+     where c.base_revision_id = $1 and c.type = 'MOVE_ENTRY' and c.outcome = 'APPLIED'
+       and (c.payload->>'mergeBye' = 'true' or c.payload->>'splitBye' = 'true')
+       and a.seq > coalesce((select max(seq) from active_events where action = 'RESET_DRAW'), 0)
+     order by c.payload->>'entryId', a.seq desc`,
+    [revisionId],
+  );
+  return new Map(rows.map((row) => [row.entry_id, row.origin_pool_uid]));
+}
+
+/** Read markers by current membership so they follow a participant after a swap. */
+export function resolvePoolByeTransfers(
+  explanation: unknown,
+  entryIds: readonly string[],
+  history: ReadonlyMap<string, string | null>,
+): { entryId: string; originPoolUid: string | null }[] {
+  const marked = transferredByeIds(explanation);
+  return entryIds.flatMap((entryId) => {
+    const originPoolUid = history.get(entryId);
+    return (originPoolUid || (originPoolUid === undefined && marked.includes(entryId)))
+      ? [{ entryId, originPoolUid: originPoolUid ?? null }]
+      : [];
+  });
+}
+
+function withTransferredByeIds(explanation: unknown, entryIds: readonly string[]): PoolExplanationItem[] {
+  return [
+    ...poolExplanationItems(explanation).filter((item) => item.code !== 'BYE_TRANSFERRED'),
+    ...entryIds.map((entryId) => ({ code: 'BYE_TRANSFERRED', params: { entryId } })),
+  ];
+}
+
+function sameStrings(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
 async function drawRunOf(
   tx: SqlExecutor,
   revisionId: string,
@@ -324,9 +453,107 @@ async function applyContent(
       );
       if (!to)
         return { rejected: 'POOL_NOT_FOUND', hard: [`pool ${cmd.toPoolUid} not found in this revision`] };
-      if (to.category_id !== from.categoryId)
+      if (to.category_id !== from.categoryId && !cmd.mergeBye && !cmd.splitBye && !cmd.changeWeightClass)
         return { rejected: 'INVALID_COMMAND', hard: ['MOVE_ENTRY cannot cross categories'] };
+      if (cmd.changeWeightClass) {
+        const [compatible] = await tx.query<{ eligible: boolean | null; full: boolean | null }>(
+          `select source.discipline = 'KYORUGI'
+              and (source.rule_set_id, source.stream, source.discipline, source.age_division_id, source.gender, source.format)
+                = (target.rule_set_id, target.stream, target.discipline, target.age_division_id, target.gender, target.format)
+              and source.weight_class_id <> target.weight_class_id as eligible,
+              (select count(*) from pool_member where pool_id = $3) >= policy.pool_max as full
+           from category source
+           cross join category target
+           join rule_category_template template on template.id = target.template_id
+           left join rule_pool_policy policy on policy.id = template.pool_policy_id
+           where source.id = $1 and target.id = $2`,
+          [from.categoryId, to.category_id, to.id],
+        );
+        if (!compatible?.eligible)
+          return {
+            rejected: 'INVALID_COMMAND',
+            hard: ['Pilih kelas berat Kyorugi dengan kelompok usia, jenis kelamin, format, dan jenis kompetisi yang sama.'],
+          };
+        if (compatible.full)
+          return { rejected: 'INVALID_COMMAND', hard: ['Pool tujuan sudah penuh.'] };
+      }
       if (to.id === from.poolId) return { touchedPools: [from.poolId] };
+      if (cmd.mergeBye) {
+        const [eligible] = await tx.query<{ eligible: boolean }>(
+          `select source.is_walkover
+              and (select count(*) from pool_member where pool_id = source.id) = 1
+              and source_category.stream = 'SEMI_PRESTASI'
+              and (source_category.stream, source_category.discipline, source_category.gender, source_category.age_division_id, source_category.format)
+                = (target_category.stream, target_category.discipline, target_category.gender, target_category.age_division_id, target_category.format)
+              and template.draw_format = 'POOLED_SINGLE_ELIMINATION'
+              and (select count(*) from pool_member where pool_id = target.id) < policy.pool_max as eligible
+           from pool source
+           join category source_category on source_category.id = source.category_id
+           join pool target on target.id = $2
+           join category target_category on target_category.id = target.category_id
+           join rule_category_template template on template.id = target_category.template_id
+           join rule_pool_policy policy on policy.id = template.pool_policy_id
+           where source.id = $1`,
+          [from.poolId, to.id],
+        );
+        if (!eligible?.eligible)
+          return {
+            rejected: 'INVALID_COMMAND',
+            hard: ['Pool BYE dan pool tujuan tidak kompatibel atau pool tujuan sudah penuh.'],
+          };
+      }
+      if (cmd.splitBye) {
+        const [sourcePool] = await tx.query<{ explanation: unknown }>(
+          `select explanation from pool where id = $1`,
+          [from.poolId],
+        );
+        const history = await loadByeTransferHistory(tx, rev.id);
+        if (resolvePoolByeTransfers(sourcePool?.explanation, [cmd.entryId], history).length === 0)
+          return { rejected: 'INVALID_COMMAND', hard: ['Peserta ini tidak tercatat sebagai BYE pindahan.'] };
+        const [eligible] = await tx.query<{ eligible: boolean }>(
+          `select source_category.stream = 'SEMI_PRESTASI'
+              and source_category.stream = target_category.stream
+              and (source_category.discipline, source_category.gender, source_category.age_division_id, source_category.format)
+                = (target_category.discipline, target_category.gender, target_category.age_division_id, target_category.format)
+              and source_template.draw_format = 'POOLED_SINGLE_ELIMINATION'
+              and target_template.draw_format = 'POOLED_SINGLE_ELIMINATION'
+              and (select count(*) from pool_member where pool_id = target.id) = 0 as eligible
+           from pool source
+           join category source_category on source_category.id = source.category_id
+           join rule_category_template source_template on source_template.id = source_category.template_id
+           join pool target on target.id = $2
+           join category target_category on target_category.id = target.category_id
+           join rule_category_template target_template on target_template.id = target_category.template_id
+           where source.id = $1`,
+          [from.poolId, to.id],
+        );
+        if (!eligible?.eligible)
+          return { rejected: 'INVALID_COMMAND', hard: ['Pool BYE gabungan dan tujuan tidak kompatibel.'] };
+      }
+      const [sourcePool] = await tx.query<{ explanation: unknown }>(
+        `select explanation from pool where id = $1`,
+        [from.poolId],
+      );
+      const [targetPool] = await tx.query<{ explanation: unknown }>(
+        `select explanation from pool where id = $1`,
+        [to.id],
+      );
+      const sourceByeIds = transferredByeIds(sourcePool?.explanation);
+      const targetByeIds = transferredByeIds(targetPool?.explanation);
+      const carriesTransferredBye = sourceByeIds.includes(cmd.entryId);
+      const nextSourceByeIds = sourceByeIds.filter((entryId) => entryId !== cmd.entryId);
+      const nextTargetByeIds = targetByeIds.filter((entryId) => entryId !== cmd.entryId);
+      if (cmd.mergeBye || (!cmd.splitBye && carriesTransferredBye)) nextTargetByeIds.push(cmd.entryId);
+      if (sourcePool && nextSourceByeIds.length !== sourceByeIds.length)
+        await tx.query(`update pool set explanation = $2::jsonb where id = $1`, [
+          from.poolId,
+          JSON.stringify(withTransferredByeIds(sourcePool.explanation, nextSourceByeIds)),
+        ]);
+      if (targetPool && !sameStrings(nextTargetByeIds, targetByeIds))
+        await tx.query(`update pool set explanation = $2::jsonb where id = $1`, [
+          to.id,
+          JSON.stringify(withTransferredByeIds(targetPool.explanation, nextTargetByeIds)),
+        ]);
       await tx.query(`delete from pool_member where pool_id = $1 and entry_id = $2`, [
         from.poolId,
         cmd.entryId,
@@ -368,6 +595,39 @@ async function applyContent(
         cmd.entryB,
       ]);
       return { touchedPools: [a.poolId, b.poolId] };
+    }
+    case 'RESTORE_EDITOR_CHANGE': {
+      const error = await restoreEditorChange(tx, rev.id, cmd.commandId, cmd.direction);
+      return error ? { rejected: 'INVALID_COMMAND', hard: [error] } : { touchedPools: [] };
+    }
+    case 'RESET_DRAW': {
+      const error = await restoreOriginalDraw(tx, rev.id, rev.draw_run_id);
+      return error ? { rejected: 'INVALID_COMMAND', hard: [error] } : { touchedPools: [] };
+    }
+    case 'ADD_POOL': {
+      const [category] = await tx.query<{ id: string; category_key: string; next_ordinal: number }>(
+        `select c.id, c.category_key, coalesce(max(p.ordinal), 0) + 1 as next_ordinal
+         from draw_run_category rc
+         join category c on c.id = rc.category_id
+         join rule_category_template t on t.id = c.template_id
+         left join pool p on p.revision_id = $1 and p.category_id = c.id
+         where rc.draw_run_id = $2 and c.id::text = $3 and t.draw_format = 'POOLED_SINGLE_ELIMINATION'
+         group by c.id, c.category_key`,
+        [rev.id, rev.draw_run_id, cmd.categoryId],
+      );
+      if (!category)
+        return { rejected: 'INVALID_COMMAND', hard: ['Pilih kategori dengan format pool pada revisi ini.'] };
+      const [pool] = await tx.query<{ id: string }>(
+        `insert into pool (revision_id, pool_uid, category_id, ordinal, is_walkover, metrics, explanation)
+         values ($1, $2, $3, $4, false, '{}', '[]') returning id`,
+        [
+          rev.id,
+          deterministicUuid('bagantkd/pool', `${category.category_key}|${category.next_ordinal}`),
+          category.id,
+          category.next_ordinal,
+        ],
+      );
+      return { touchedPools: [pool!.id] };
     }
     case 'ADD_ENTRY': {
       if (!cmd.toPoolUid) return { rejected: 'INVALID_COMMAND', hard: ['ADD_ENTRY requires a target pool'] };
@@ -487,8 +747,14 @@ async function poolsChangedBy(
       `select id, category_id from pool where revision_id = $1 and pool_uid = $2`,
       [rev.id, cmd.toPoolUid],
     );
-    if (!from || !to || to.id === from.poolId || to.category_id !== from.categoryId) return null;
-    return { poolIds: [from.poolId, to.id], categoryId: from.categoryId };
+    if (
+      !from ||
+      !to ||
+      to.id === from.poolId ||
+      (!cmd.mergeBye && !cmd.splitBye && !cmd.changeWeightClass && to.category_id !== from.categoryId)
+    )
+      return null;
+    return { poolIds: [from.poolId, to.id], categoryId: to.category_id };
   }
   if (cmd.type === 'SWAP_ENTRIES') {
     const a = await poolOfEntry(tx, rev.id, cmd.entryA);
@@ -931,6 +1197,11 @@ async function applyOnce(tx: SqlExecutor, cmd: DrawCommand, actor: CommandActor)
   // AUD-005: remember the touched pools before the mutation so the change can be judged after it.
   const changed = await poolsChangedBy(tx, rev, cmd);
   const beforePools = changed ? await snapshotPools(tx, changed.poolIds) : null;
+  const trackEditorState = rev.lifecycle === 'DRAFT' && (
+    cmd.type === 'MOVE_ENTRY' || cmd.type === 'SWAP_ENTRIES' || cmd.type === 'ADD_POOL' ||
+    cmd.type === 'RESET_DRAW' || cmd.type === 'SET_MATCH_DISPLAY_NO'
+  );
+  const editorStateBefore = trackEditorState ? await readEditorState(tx, rev.id) : null;
 
   const result = await applyContent(tx, rev, cmd);
   if ('rejected' in result) {
@@ -951,11 +1222,22 @@ async function applyOnce(tx: SqlExecutor, cmd: DrawCommand, actor: CommandActor)
       // Hard violations refuse the command; the transaction (including the CAS) rolls back.
       if (verdict.level === 'RED')
         throw new ContentRejected('HARD_CONSTRAINT_VIOLATED', evaluated.hard, verdict);
-      // Soft degradation is allowed, but only with a stated reason (ADR-0004: YELLOW needs a reason).
-      if (verdict.level === 'YELLOW' && (cmd.reason ?? '').trim() === '')
-        throw new ContentRejected('REASON_REQUIRED', evaluated.soft, verdict);
     }
   }
+  if (cmd.type === 'MOVE_ENTRY' && cmd.changeWeightClass) {
+    const softViolations = [
+      'WEIGHT_CLASS_CHANGED',
+      ...(verdict.level === 'YELLOW' ? verdict.softViolations : []),
+    ];
+    verdict = {
+      level: 'YELLOW',
+      softViolations,
+      reasonRequired: true,
+      ...(verdict.impact ? { impact: verdict.impact } : {}),
+    };
+  }
+  if (verdict.level === 'YELLOW' && (cmd.reason ?? '').trim() === '')
+    throw new ContentRejected('REASON_REQUIRED', verdict.softViolations, verdict);
 
   const { seed, budgetPerEntry } = await drawRunOf(tx, rev.id);
   for (const poolId of new Set(result.touchedPools)) {
@@ -980,9 +1262,11 @@ async function applyOnce(tx: SqlExecutor, cmd: DrawCommand, actor: CommandActor)
     action: cmd.type,
     subjectType: 'DRAW_REVISION',
     subjectId: rev.id,
-    before: null,
+    before: editorStateBefore ? { editorState: editorStateBefore } : null,
     after: {
       touchedPools: result.touchedPools,
+      ...(trackEditorState ? { editorState: await readEditorState(tx, rev.id) } : {}),
+      ...(cmd.type === 'RESTORE_EDITOR_CHANGE' ? { historyDirection: cmd.direction } : {}),
       verdict: verdict.level,
       violations: verdict.level === 'YELLOW' ? verdict.softViolations : [],
       impact: verdict.level === 'RED' ? null : (verdict.impact ?? null),
@@ -990,7 +1274,7 @@ async function applyOnce(tx: SqlExecutor, cmd: DrawCommand, actor: CommandActor)
     reason: cmd.reason,
     complaintId: cmd.complaintId,
     commandId: id,
-    correlationId: null,
+    correlationId: cmd.type === 'RESTORE_EDITOR_CHANGE' ? cmd.commandId : null,
   });
   return {
     outcome: 'APPLIED',

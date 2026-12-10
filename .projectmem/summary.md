@@ -1,13 +1,24 @@
 # projectmem - bagan-taekwondo
 
-_Last updated: 2026-12-09_
+_Last updated: 2026-12-10_
 
 ## Project purpose
 Deterministic, auditable, explainable draw system for Taekwondo tournaments (prestasi and semi-prestasi, Kyorugi and Poomsae): intake, validation, pooling, brackets, byes, seeds, contingent separation, explainability, a review/editing web UI, and PDF/XLSX export.
 
 ## Recent issues
+- [OPEN] #0010 Undo BYE masih gagal; pool kosong tersembunyi, gabungan BYE tidak dikenali dari provenance, dan move lintas kategori ditolak. [apps/web/app/tournaments/[id]/sesi/[revisionId]/page.tsx] (open)
+  - Partial attempt: Found merge marker write condition inverted; persist marker correctly, split by provenance, show empty pools toggle, and support pool sizes beyond two. pnpm typecheck passes; behavior not test-run. [packages/db/src/command-repository.ts]
+- [OPEN] #0006 Poomsae semi-prestasi bracket pools split by Taeguk and ignore weight; proposal requires nearest age, belt, weight, height grouping [fixtures/rulesets/generate_2026_provisional.py] (open)
+  - Partial attempt: Enabled cross-Taeguk Poomsae pools, nearest geup/weight/height scoring, and per-pool lower-geup Taeguk assignment [packages/draw-engine/src/draw.ts]
 - [OPEN] #0005 Updated web API URL to follow browser hostname and exposed local API on all interfaces; added WSL origin to dev CORS allowlist [apps/web/lib/api.ts] (open)
 - [OPEN] #0003 Browser draw actions fail when crypto.randomUUID is unavailable over WSL HTTP [apps/web/lib/api.ts] (open)
+- [DONE] #0012 Implement explicit cross-category weight class reassignment from draw editor. [packages/db/src/command-repository.ts] -> Added audited draft Kyorugi class reassignment via table/bracket drag with undo, same-revision existing target pools, compatibility and capacity checks. 16 focused database/web tests and typecheck passed. Local API restarted. [packages/db/src/command-repository.ts:414] (fixed)
+- [DONE] #0011 Legacy BYE merges lack transfer markers and cannot split; recover provenance from applied move history. [packages/db/src/command-repository.ts] -> Recover BYE provenance and origin pool from applied command audit, use it for split and preview badges, and route empty-pool drops through split. 11 DB and 3 web tests passed; restarted local API and confirmed an existing transfer reads back. [packages/db/src/command-repository.ts] (fixed)
+- [DONE] #0009 Undo gagal membatalkan penggabungan BYE; preview belum menandai data BYE bermasalah atau BYE pindahan. [packages/db/src/command-repository.ts] -> BYE split undo now accepts its emptied original pool; transferred BYEs retain visible badges and inconsistent pool state gets highlighted. pnpm typecheck passes. [packages/db/src/command-repository.ts] (fixed)
+  - Failed attempt: First typecheck found TS4111 dot access on params.entryId; changed to index access. [packages/db/src/command-repository.ts]
+- [DONE] #0008 Older Poomsae categories lose their movement label in arena PDF and preview. Kyorugi arena auto numbering schedules feeder and next-round matches without rest slots. [packages/shared/src/match-numbering.ts] -> Kyorugi arena numbering reserves three rest slots between feeder and next match, and Poomsae movement renders inline in participant rows with a legacy category fallback. Chromium verified 37 Kyorugi transitions and 11 Taeguk rows; compact PDF, web and export worker tests pass. [packages/shared/src/match-numbering.ts] (fixed)
+- [DONE] #0007 Arena regression: Kyorugi fails to load, both disciplines fail export, and BYE numbers are missing from preview; toggle must apply across arena [apps/web/app/tournaments/[id]/sesi/[revisionId]/page.tsx] -> Verified both real dev arenas in Chromium, global BYE toggle, and scope-bound PDFs for Kyorugi and Poomsae via PostgreSQL worker tests. Applied migration 0011 and restarted local services. [apps/web/app/tournaments/[id]/sesi/[revisionId]/page.tsx] (fixed)
+  - Partial attempt: Bound arena navigation to the requested run, unified schedule matching, and connected one arena BYE toggle to preview and persisted PDF options. Testing found Poomsae schedule aliases needed fallback normalization.
 - [DONE] #0004 Browser draw actions fail when crypto.randomUUID is unavailable over WSL HTTP [apps/web/lib/api.ts] -> Shared idempotency key helper falls back when crypto.randomUUID is unavailable [apps/web/lib/api.ts] (fixed)
 - [DONE] #0002 Local web app refuses localhost connections [apps/web] -> Local browser API fetch now follows web hostname; API binds WSL interfaces and allows WSL web origin. Verified HTTP response and CORS preflight. [apps/api/src/main.ts] (fixed)
   - Partial attempt: Checked local listeners and HTTP responses; Next.js web app responds 200 on port 3001, API listens on 3000, PostgreSQL is healthy. [scripts/dev.mjs]
@@ -16,15 +27,20 @@ Deterministic, auditable, explainable draw system for Taekwondo tournaments (pre
   - Partial attempt: Setup commands now print the spawn error, signal, or exit status. The PowerShell launcher propagates the shared setup result; verification is pending.
 - [DONE] #legacy_f22a Legacy issue: fix(bracket): revert half-pixel line snapping, it broke the row join -> fix(bracket): revert half-pixel line snapping, it broke the row join (fixed)
 - [DONE] #legacy_f03a Legacy issue: fix(session): let a swap/move that degrades quality proceed with a reason -> fix(session): let a swap/move that degrades quality proceed with a reason (fixed)
-- [DONE] #legacy_d53c Legacy issue: fix(bracket): propagate the pill recentering up every round, not just leaves -> fix(bracket): propagate the pill recentering up every round, not just leaves (fixed)
-- [DONE] #legacy_c4a3 Legacy issue: fix(bracket): equalize row spacing across matches within a pool -> fix(bracket): equalize row spacing across matches within a pool (fixed)
-- [DONE] #legacy_be4d Legacy issue: fix(test): update stale fingerprint invariant for the global numbering change -> fix(test): update stale fingerprint invariant for the global numbering change (fixed)
-- [DONE] #legacy_bb6b Legacy issue: fix(bracket): leaf elbow targets the real "No." pill again, not a recomputed midpoint -> fix(bracket): leaf elbow targets the real "No." pill again, not a recomputed midpoint (fixed)
-- [DONE] #legacy_af4e Legacy issue: fix(export): an arena/day document lists categories in the web's own order, not the schedule's -> fix(export): an arena/day document lists categories in the web's own order, not the schedule's (fixed)
-- ...and 8 older fixed issues not shown (`pjm search`, or `get_issue(issue_id)` via MCP)
+- ...and 13 older fixed issues not shown (`pjm search`, or `get_issue(issue_id)` via MCP)
 
 ## Decisions
 - Both local launchers use scripts/dev.mjs for setup. The Windows wrapper retains its three service windows; --setup-only runs provisioning independently.
+- Poomsae semi-prestasi categories group by age/gender/format across Taeguk bands; pools optimize active belt, weight, and height spread and use the lower-geup mapped Taeguk [fixtures/rulesets/class_under.json]
+- The arena/day BYE button defaults on and numbers singleton pools across both disciplines. Arena preview and compact PDF resolve the same sequence and skip internal BYE pairings. [packages/shared/src/match-numbering.ts]
+- Arena Kyorugi numbering reserves at least three slots between a played feeder and its next round, prioritizes other playable matches to fill time, preserves manual numbers, and flags infeasible manual overrides. [packages/shared/src/match-numbering.ts]
+- Turning arena BYE auto-numbering off opens manual number fields for singleton walkover matches. Saved numbers reserve their slots in web preview and arena PDF in either mode. [packages/shared/src/match-numbering.ts]
+- Weight-class reassignment from Cek & Atur Bagan changes only the existing draft revision's Kyorugi pool membership. It requires an audit reason, supports undo/redo, and keeps registration and weigh-in data intact. [packages/db/src/command-repository.ts]
+- Session table and bracket mark each participant with their latest applied MOVE_ENTRY or SWAP_ENTRIES from the revision audit. Active BYE markers remain visible alongside later movement badges. [packages/db/src/command-repository.ts]
+- Tambah pool appends an empty pool to a pooled category in the existing DRAFT revision via audited ADD_POOL. The session reveals empty pools after creation so the new pool accepts participant drops. [packages/db/src/command-repository.ts:583]
+- Reset ke semula restores the whole DRAFT revision by replaying the immutable draw inputs and requiring the original output fingerprint. It clears post-reset movement markers and local arena overrides, preserves original pool IDs and audits the reset. [packages/db/src/draw-run-repository.ts]
+- Draft session Undo/Redo restores the exact before/after bracket snapshot from the applied command audit, using a full-state conflict check. Reset and add pool join the undo stack, arena settings are reversible locally, and movement badges follow active audit changes. [packages/db/src/editor-history.ts]
+- In the arena preview, unranked pools appear immediately after the last displayed pool in their class, and empty slots share that display order. Match numbering and PDF ordering still exclude empty pools. [apps/web/app/tournaments/[id]/sesi/[revisionId]/page.tsx]
 
 ## Notes
 - feat(bracket): diagonal funnel connector instead of a right-angle elbow
