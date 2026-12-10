@@ -7,7 +7,7 @@ import {
 import { DISCIPLINES, ELIGIBILITY_STATUSES, ENTRY_FORMATS, GENDERS } from '@bagantkd/domain';
 import { ENGINE_VERSION, runDraw } from '@bagantkd/draw-engine';
 import { formatOperatorCategoryTitle } from '@bagantkd/export';
-import { parseWeightClass } from '@bagantkd/intake';
+import { matchesScheduleCategory } from '@bagantkd/intake';
 import type { RuleSet } from '@bagantkd/rules';
 import { categoryKeyDims, DomainError, parseDrawSeed } from '@bagantkd/shared';
 import { Body, Controller, Get, Inject, Param, Patch, Query, UseGuards } from '@nestjs/common';
@@ -135,12 +135,6 @@ function seedForSlot(tournamentKey: string, dayNumber: number, arenaCode: string
     hash = (hash * FNV_PRIME) & MASK64;
   }
   return hash.toString();
-}
-
-function matchesSlotWeightOrFormat(dims: ReadonlyMap<string, string>, rawCell: string): boolean {
-  if (dims.get('WEIGHT_CLASS') === rawCell || dims.get('FORMAT') === rawCell) return true;
-  const parsed = parseWeightClass(rawCell);
-  return parsed.kind === 'CANONICAL' && dims.get('WEIGHT_CLASS') === parsed.code;
 }
 
 @Controller('tournaments/:id')
@@ -466,6 +460,7 @@ export class EntryInspectionController {
         if (!res.changed || !res.snapshotId || !res.ruleSetId || !res.ruleSet || !res.ruleSetFingerprint) {
           return;
         }
+        const ruleSet = res.ruleSet;
 
         // Automatically remix any previously requested CANDIDATE draw runs (one per distinct seed,
         // ordered so the most recently requested run is recreated last and stays `latestRevision`).
@@ -474,8 +469,9 @@ export class EntryInspectionController {
           seed: string;
           scope: string[];
           requested_at: string;
+          schedule_slot: { dayNumber: number; arenaCode: string } | null;
         }>(
-          `select distinct on (seed) id, seed, scope, requested_at
+          `select distinct on (seed) id, seed, scope, requested_at, params->'scheduleSlot' as schedule_slot
            from draw_run
            where tournament_id = $1 and kind = 'CANDIDATE' and status not in ('FAILED', 'UNSAFE')
            order by seed, requested_at desc`,
@@ -524,7 +520,7 @@ export class EntryInspectionController {
           engineVersion: ENGINE_VERSION,
           purpose: 'SIMULATION',
           seed: parseDrawSeed('1'),
-          ruleSet: res.ruleSet,
+          ruleSet,
           entries: res.snapshotEntries,
           scope: [],
           assumptions: null,
@@ -534,23 +530,18 @@ export class EntryInspectionController {
         const readyKeySet = new Set(readyCategories.map((c) => c.categoryKey));
 
         for (const prev of prevRuns) {
+          const slotRows = prev.schedule_slot
+            ? bySlotKey.get(`${prev.schedule_slot.dayNumber}|${prev.schedule_slot.arenaCode}`)
+            : slotBySeed.get(prev.seed);
           let nextScope: string[];
           if (prev.scope.length === 0) {
             nextScope = [];
           } else {
-            const slotRows = slotBySeed.get(prev.seed);
             if (slotRows && slotRows.length > 0) {
               nextScope = readyCategories
                 .filter((c) => {
                   const dims = categoryKeyDims(c.categoryKey);
-                  return slotRows.some(
-                    (row) =>
-                      dims.get('DISCIPLINE') === row.discipline &&
-                      dims.get('STREAM') === row.stream &&
-                      dims.get('GENDER') === row.gender &&
-                      dims.get('AGE_DIVISION') === row.age_division_code &&
-                      matchesSlotWeightOrFormat(dims, row.weight_class_or_format),
-                  );
+                  return slotRows.some((row) => matchesScheduleCategory(dims, row, ruleSet));
                 })
                 .map((c) => c.categoryKey);
             } else {
@@ -562,7 +553,7 @@ export class EntryInspectionController {
           const created = await createDrawRun(tx, {
             tournamentId,
             ruleSetId: res.ruleSetId,
-            ruleSetSnapshot: res.ruleSet,
+            ruleSetSnapshot: ruleSet,
             ruleSetFingerprint: res.ruleSetFingerprint,
             intakeSnapshotId: res.snapshotId,
             intakeEntries: res.snapshotEntries,
@@ -572,6 +563,7 @@ export class EntryInspectionController {
             assumptions: null,
             requestedBy: actor.userId,
             bypassDataIssues: true,
+            ...(prev.schedule_slot ? { scheduleSlot: prev.schedule_slot } : {}),
           });
           remixedDrawRunIds.push(created.drawRunId);
         }

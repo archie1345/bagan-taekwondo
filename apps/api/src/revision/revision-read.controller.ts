@@ -130,9 +130,9 @@ export class RevisionReadController {
     const [rev] = await this.db.query<{
       draw_run_id: string;
       tournament_id: string;
-      format_vocabulary: RuleSet['sourceVocabulary']['format'];
+      rules_snapshot: RuleSet;
     }>(
-      `select r.draw_run_id, r.tournament_id, d.rules_snapshot->'sourceVocabulary'->'format' as format_vocabulary
+      `select r.draw_run_id, r.tournament_id, d.rules_snapshot
        from draw_revision r join draw_run d on d.id = r.draw_run_id where r.id = $1`,
       [id],
     );
@@ -172,7 +172,7 @@ export class RevisionReadController {
       );
       categories = categories.filter((c) => {
         const dims = categoryKeyDims(c.category_key);
-        return slotRows.some((row) => matchesScheduleCategory(dims, row, rev.format_vocabulary ?? {}));
+        return slotRows.some((row) => matchesScheduleCategory(dims, row, rev.rules_snapshot));
       });
     }
 

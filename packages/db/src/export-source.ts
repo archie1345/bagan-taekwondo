@@ -363,7 +363,7 @@ export async function loadScheduleSlotForDrawRun(
     `select rules_snapshot as snapshot from draw_run where id = $1 and tournament_id = $2`,
     [drawRunId, tournamentId],
   );
-  const formatVocabulary = ruleSetRow?.snapshot.sourceVocabulary.format ?? {};
+  const rules = ruleSetRow?.snapshot;
   let match: { day_number: number; date: string; arena_code: string } | undefined;
   if (arena) {
     [match] = await db.query<NonNullable<typeof match>>(
@@ -404,7 +404,7 @@ export async function loadScheduleSlotForDrawRun(
       );
       const found = candidates.find(
         (row) =>
-          normalizeScheduleClass(c.discipline, row.weight_class_or_format, formatVocabulary) ===
+          normalizeScheduleClass({ ...c, ...row, age_division_code: ageDivisionCode }, rules) ===
           weightClassOrFormat,
       );
       if (found) {
@@ -442,7 +442,7 @@ export async function loadScheduleSlotForDrawRun(
     dayLabel,
     arena: `ARENA ${match.arena_code}`,
     categories: slotRows.map((r) => {
-      const code = normalizeScheduleClass(r.discipline, r.weight_class_or_format, formatVocabulary);
+      const code = normalizeScheduleClass(r, rules);
       return {
         stream: r.stream,
         discipline: r.discipline,

@@ -48,19 +48,36 @@ const SCHEDULE_FORMAT_WORDS: Readonly<Record<string, string>> = {
   BEREGU: 'TEAM',
 };
 
-/** Read both raw legacy schedule cells and canonical codes the same way across draw, preview and export. */
-export function normalizeScheduleClass(
-  discipline: string,
-  raw: string,
-  formatVocabulary: Readonly<Record<string, string>>,
-): string {
-  if (discipline === 'KYORUGI') {
+export interface ScheduleCategoryRow {
+  stream: string;
+  discipline: string;
+  gender: string;
+  age_division_code: string;
+  weight_class_or_format: string;
+}
+
+/** Read raw and canonical schedule cells consistently across draw, preview and export. */
+export function normalizeScheduleClass(row: ScheduleCategoryRow, rules: RuleSet | undefined): string {
+  const raw = row.weight_class_or_format;
+  if (row.discipline === 'KYORUGI') {
     const parsed = parseWeightClass(raw);
-    return parsed.kind === 'CANONICAL' ? parsed.code : raw;
+    if (parsed.kind === 'CANONICAL') return parsed.code;
+    if (parsed.kind === 'AMBIGUOUS') {
+      // Excel can store a positive schedule class as a number, dropping the leading plus.
+      const overCode = `+${parsed.digits}`;
+      const table = rules?.weightClassTables.find(
+        (t) =>
+          t.stream === row.stream && t.gender === row.gender && t.ageDivisionCode === row.age_division_code,
+      );
+      if (table?.classes.some((c) => c.code === overCode)) return overCode;
+    }
+    return raw;
   }
   const key = vocabularyKey(raw);
   return (
-    Object.entries(formatVocabulary).find(([label]) => vocabularyKey(label) === key)?.[1] ??
+    Object.entries(rules?.sourceVocabulary.format ?? {}).find(
+      ([label]) => vocabularyKey(label) === key,
+    )?.[1] ??
     SCHEDULE_FORMAT_WORDS[key] ??
     raw
   );
@@ -68,22 +85,15 @@ export function normalizeScheduleClass(
 
 export function matchesScheduleCategory(
   dims: ReadonlyMap<string, string>,
-  row: {
-    stream: string;
-    discipline: string;
-    gender: string;
-    age_division_code: string;
-    weight_class_or_format: string;
-  },
-  formatVocabulary: Readonly<Record<string, string>>,
+  row: ScheduleCategoryRow,
+  rules: RuleSet | undefined,
 ): boolean {
   return (
     dims.get('STREAM') === row.stream &&
     dims.get('DISCIPLINE') === row.discipline &&
     dims.get('GENDER') === row.gender &&
     dims.get('AGE_DIVISION') === row.age_division_code &&
-    dims.get(row.discipline === 'KYORUGI' ? 'WEIGHT_CLASS' : 'FORMAT') ===
-      normalizeScheduleClass(row.discipline, row.weight_class_or_format, formatVocabulary)
+    dims.get(row.discipline === 'KYORUGI' ? 'WEIGHT_CLASS' : 'FORMAT') === normalizeScheduleClass(row, rules)
   );
 }
 

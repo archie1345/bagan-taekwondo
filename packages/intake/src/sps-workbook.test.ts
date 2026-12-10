@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest';
 import {
   extractParticipantCsv,
   extractTournamentTitle,
+  matchesScheduleCategory,
+  normalizeScheduleClass,
   parseJadwalFixSheet,
   resolveSpsSheetNames,
 } from './sps-workbook.js';
@@ -25,6 +27,29 @@ const rs = JSON.parse(
     'utf-8',
   ),
 ) as RuleSet;
+
+it.each(['PRESTASI', 'SEMI_PRESTASI'])('matches both under and over schedule classes for %s', (stream) => {
+  const row = {
+    stream,
+    discipline: 'KYORUGI',
+    gender: 'MALE',
+    age_division_code: 'CADET',
+    weight_class_or_format: '65',
+  };
+  const dims = new Map([
+    ['STREAM', row.stream],
+    ['DISCIPLINE', row.discipline],
+    ['GENDER', row.gender],
+    ['AGE_DIVISION', row.age_division_code],
+    ['WEIGHT_CLASS', '+65'],
+  ]);
+  expect(matchesScheduleCategory(dims, row, rs)).toBe(true);
+  expect(matchesScheduleCategory(dims, { ...row, weight_class_or_format: '+65' }, rs)).toBe(true);
+  dims.set('WEIGHT_CLASS', '-65');
+  expect(matchesScheduleCategory(dims, row, rs)).toBe(false);
+  expect(matchesScheduleCategory(dims, { ...row, weight_class_or_format: '-65' }, rs)).toBe(true);
+  expect(normalizeScheduleClass({ ...row, gender: 'FEMALE' }, rs)).toBe('65');
+});
 
 describe('parseJadwalFixSheet', () => {
   it('parses the first (DAY-less) block as day 1, and a later explicit DAY N block correctly', () => {

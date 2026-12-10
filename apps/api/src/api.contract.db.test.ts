@@ -356,23 +356,23 @@ describe.skipIf(!adminUrl)('API contract — postgres', () => {
     expect(res.body.code).toBe('VALIDATION_ERROR');
   });
 
-  it('redraws a scheduled arena from its saved intake and opens the latest run', async () => {
-    const { executeDrawRun } = await import('@bagantkd/db');
-    const categoryKey = readyScope.find((key) => categoryKeyDims(key).get('STREAM') === 'SEMI_PRESTASI');
-    if (!categoryKey) throw new Error('expected a ready Semi-Prestasi category');
-    const dims = categoryKeyDims(categoryKey);
-    await db.query(
-      `insert into schedule_entry (tournament_id, day_number, date, arena_id, order_index, stream, discipline, gender, age_division_code, weight_class_or_format)
-       values ($1, 1, '2026-09-18', (select id from arena where tournament_id = $1 and code = 'A'), 0, $2, $3, $4, $5, $6)`,
-      [
-        tournament,
-        'SEMI_PRESTASI',
-        dims.get('DISCIPLINE'),
-        dims.get('GENDER'),
-        dims.get('AGE_DIVISION'),
-        dims.get('WEIGHT_CLASS') ?? dims.get('FORMAT'),
-      ],
-    );
+  it('redraws scheduled under and unsigned over classes and shows both in the arena', async () => {
+    const { executeDrawRun, loadScheduleSlotForDrawRun } = await import('@bagantkd/db');
+    const categoryKeys: string[] = [];
+    for (const [order, classCode] of ['-37', '+53'].entries()) {
+      const key = readyScope.find((value) => {
+        const dims = categoryKeyDims(value);
+        return dims.get('STREAM') === 'SEMI_PRESTASI' && dims.get('WEIGHT_CLASS') === classCode;
+      });
+      if (!key) throw new Error(`expected a ready ${classCode} category`);
+      categoryKeys.push(key);
+      const dims = categoryKeyDims(key);
+      await db.query(
+        `insert into schedule_entry (tournament_id, day_number, date, arena_id, order_index, stream, discipline, gender, age_division_code, weight_class_or_format)
+         values ($1, 1, '2026-09-18', (select id from arena where tournament_id = $1 and code = 'A'), $2, 'SEMI_PRESTASI', 'KYORUGI', $3, $4, $5)`,
+        [tournament, order, dims.get('GENDER'), dims.get('AGE_DIVISION'), classCode.replace(/^\+/, '')],
+      );
+    }
     const generate = (seed: string, redraw = false, actor = officer) =>
       request(server)
         .post(`/tournaments/${tournament}/draw-runs/from-schedule`)
@@ -395,9 +395,21 @@ describe.skipIf(!adminUrl)('API contract — postgres', () => {
       await db.query(`select intake_snapshot_id, scope from draw_run where id = $1`, [
         redrawn.body.drawRunId,
       ]),
-    ).toEqual([{ intake_snapshot_id: snapshotId, scope: [categoryKey] }]);
+    ).toEqual([{ intake_snapshot_id: snapshotId, scope: [...categoryKeys].sort() }]);
     const updated = await executeDrawRun(db, redrawn.body.drawRunId);
     expect(updated.output?.status).toBe('SAFE');
+    const [revision] = await db.query<{ id: string }>('select id from draw_revision where draw_run_id = $1', [
+      redrawn.body.drawRunId,
+    ]);
+    const session = await request(server)
+      .get(`/revisions/${revision?.id}/session?dayNumber=1&arenaCode=A`)
+      .set('x-actor-id', officer);
+    expect(session.status).toBe(200);
+    expect(
+      session.body.map((row: { category: { category_key: string } }) => row.category.category_key).sort(),
+    ).toEqual([...categoryKeys].sort());
+    const slot = await loadScheduleSlotForDrawRun(db, tournament, redrawn.body.drawRunId);
+    expect(slot?.categories.map((category) => category.weightClassCode)).toEqual(['-37', '+53']);
     expect(
       await db.query('select id from draw_revision where draw_run_id in ($1, $2)', [
         first.body.drawRunId,

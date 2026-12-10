@@ -35,6 +35,14 @@ import { isDraft } from '../../../../../lib/lifecycle';
 import { useApiSWR } from '../../../../../lib/use-api-swr';
 
 type CommandCall = (reason: string | null) => Promise<CommandOutcome>;
+const POOL_ORDER_DRAG_TYPE = 'application/x-bagantkd-pool-order';
+type PoolDropSide = 'before' | 'after';
+
+function poolDropSide(event: React.DragEvent<HTMLElement>): PoolDropSide {
+  const { top, height } = event.currentTarget.getBoundingClientRect();
+  return event.clientY < top + height / 2 ? 'before' : 'after';
+}
+
 type MoveOp = {
   entryId: string;
   toPoolUid: string;
@@ -116,7 +124,7 @@ function PoolRows({
     <tbody
       className={over ? 'session-pool-over' : undefined}
       onDragOver={(e) => {
-        if (!editable) return;
+        if (!editable || e.dataTransfer.types.includes(POOL_ORDER_DRAG_TYPE)) return;
         e.preventDefault();
         setOver(true);
       }}
@@ -226,7 +234,7 @@ function CategoryTable({
   };
 
   return (
-    <section className="panel" style={{ marginBottom: 16 }}>
+    <section className="panel">
       <h3 style={{ marginTop: 0, marginBottom: 14 }}>{blockLabel}</h3>
 
       {editable && cat.pools.some((pool) => pool.isWalkover) ? (
@@ -410,6 +418,8 @@ export default function SesiPage() {
   const undoRef = useRef<() => void>(() => {});
   const redoRef = useRef<() => void>(() => {});
   const [poolOrders, setPoolOrders] = useState<Record<string, readonly string[]>>({});
+  const [draggedPoolUid, setDraggedPoolUid] = useState<string | null>(null);
+  const [poolDropTarget, setPoolDropTarget] = useState<{ uid: string; side: PoolDropSide } | null>(null);
   const arenaKey = JSON.stringify([revisionId, dayNumber, arenaCode]);
   const orderStorageKey = `bagantkd.pool-order.${arenaKey}`;
   useEffect(() => {
@@ -522,12 +532,15 @@ export default function SesiPage() {
     savePoolOrder(uids);
     recordHistory({ applyView: (direction) => savePoolOrder(direction === 'UNDO' ? previous : uids) });
   };
-  const reorderPool = (source: string, target: string) => {
+  const reorderPool = (source: string, target: string, side: PoolDropSide) => {
     const next = pools.map((pool) => pool.poolUid);
     const from = next.indexOf(source);
-    const to = next.indexOf(target);
-    if (from < 0 || to < 0 || from === to) return;
+    if (from < 0 || source === target) return;
     next.splice(from, 1);
+    const targetIndex = next.indexOf(target);
+    if (targetIndex < 0) return;
+    const to = targetIndex + (side === 'after' ? 1 : 0);
+    if (to === from) return;
     next.splice(to, 0, source);
     changePoolOrder(next);
   };
@@ -960,15 +973,30 @@ export default function SesiPage() {
         return (
           <section
             key={pool.poolUid}
-            className={dataProblem ? 'session-pool-problem' : undefined}
+            className={dataProblem ? 'session-pool-block session-pool-problem' : 'session-pool-block'}
+            data-pool-dragging={draggedPoolUid === pool.poolUid || undefined}
+            data-pool-drop={poolDropTarget?.uid === pool.poolUid ? poolDropTarget.side : undefined}
             onDragOver={(e) => {
-              if (e.dataTransfer.types.includes('application/x-bagantkd-pool-order')) e.preventDefault();
+              if (activePosition < 0 || !e.dataTransfer.types.includes(POOL_ORDER_DRAG_TYPE)) return;
+              e.preventDefault();
+              if (draggedPoolUid === pool.poolUid) return;
+              e.dataTransfer.dropEffect = 'move';
+              const side = poolDropSide(e);
+              setPoolDropTarget((current) =>
+                current?.uid === pool.poolUid && current.side === side ? current : { uid: pool.poolUid, side },
+              );
+            }}
+            onDragLeave={(e) => {
+              if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+              setPoolDropTarget((current) => (current?.uid === pool.poolUid ? null : current));
             }}
             onDrop={(e) => {
-              const source = e.dataTransfer.getData('application/x-bagantkd-pool-order');
+              const source = e.dataTransfer.getData(POOL_ORDER_DRAG_TYPE);
               if (!source) return;
               e.preventDefault();
-              reorderPool(source, pool.poolUid);
+              setDraggedPoolUid(null);
+              setPoolDropTarget(null);
+              reorderPool(source, pool.poolUid, poolDropSide(e));
             }}
           >
             <button
@@ -980,14 +1008,12 @@ export default function SesiPage() {
               onDragStart={(e) => {
                 if (pool.members.length === 0) return;
                 e.dataTransfer.effectAllowed = 'move';
-                e.dataTransfer.setData('application/x-bagantkd-pool-order', pool.poolUid);
+                e.dataTransfer.setData(POOL_ORDER_DRAG_TYPE, pool.poolUid);
+                setDraggedPoolUid(pool.poolUid);
               }}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                const source = e.dataTransfer.getData('application/x-bagantkd-pool-order');
-                if (!source) return;
-                e.preventDefault();
-                reorderPool(source, pool.poolUid);
+              onDragEnd={() => {
+                setDraggedPoolUid(null);
+                setPoolDropTarget(null);
               }}
               style={{ marginBottom: 8, cursor: 'grab' }}
             >

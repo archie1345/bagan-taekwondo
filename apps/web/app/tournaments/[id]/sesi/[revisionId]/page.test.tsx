@@ -196,25 +196,43 @@ describe('arena BYE numbering', () => {
     const blocks = screen.getAllByRole('button', { name: /Seret untuk mengurutkan/ });
     const blockLabels = blocks.map((button) => button.getAttribute('aria-label'));
     const [first, second] = blocks;
-    const drag = new Map<string, string>();
-    let draggedPool = '';
-    const dataTransfer = {
-      setData: (type: string, value: string) => drag.set(type, value),
-      getData: (type: string) => (type === 'application/x-bagantkd-pool-order' ? draggedPool : ''),
+    const dragPoolToEdge = (source: HTMLElement, target: HTMLElement, side: 'before' | 'after') => {
+      const type = 'application/x-bagantkd-pool-order';
+      const drag = new Map<string, string>();
+      const dataTransfer = {
+        types: [type],
+        setData: (format: string, value: string) => drag.set(format, value),
+        getData: (format: string) => drag.get(format) ?? '',
+      };
+      const sourceBlock = source.closest('.session-pool-block')!;
+      const targetBlock = target.closest('.session-pool-block')!;
+      vi.spyOn(targetBlock, 'getBoundingClientRect').mockReturnValue({ top: 100, height: 200 } as DOMRect);
+      const dragAtEdge = (name: string) =>
+        Object.assign(
+          new MouseEvent(name, { bubbles: true, cancelable: true, clientY: side === 'before' ? 104 : 296 }),
+          { dataTransfer },
+        );
+      fireEvent.dragStart(source, { dataTransfer });
+      expect(drag.get(type)).toBeTruthy();
+      expect(sourceBlock).toHaveAttribute('data-pool-dragging');
+      fireEvent(targetBlock, dragAtEdge('dragover'));
+      expect(targetBlock).toHaveAttribute('data-pool-drop', side);
+      fireEvent(targetBlock, dragAtEdge('drop'));
+      expect(targetBlock).not.toHaveAttribute('data-pool-drop');
     };
-    fireEvent.dragStart(second!, { dataTransfer });
-    draggedPool = drag.get('application/x-bagantkd-pool-order') ?? '';
-    expect(drag.get('application/x-bagantkd-pool-order')).toBe('POOMSAE');
-    fireEvent.dragOver(first!, {
-      dataTransfer: { ...dataTransfer, types: ['application/x-bagantkd-pool-order'] },
-    });
-    fireEvent.drop(first!, { dataTransfer });
+    dragPoolToEdge(second!, first!, 'before');
     expect(localStorage.getItem('bagantkd.pool-order.["revision-1","2","A"]')).toBe('["POOMSAE","KYORUGI"]');
     expect(
       screen
         .getAllByRole('button', { name: /Seret untuk mengurutkan/ })
         .map((button) => button.getAttribute('aria-label')),
     ).toEqual(blockLabels.reverse());
+    dragPoolToEdge(first!, second!, 'after');
+    expect(localStorage.getItem('bagantkd.pool-order.["revision-1","2","A"]')).toBe('["POOMSAE","KYORUGI"]');
+    dragPoolToEdge(second!, first!, 'after');
+    expect(localStorage.getItem('bagantkd.pool-order.["revision-1","2","A"]')).toBe('["KYORUGI","POOMSAE"]');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(localStorage.getItem('bagantkd.pool-order.["revision-1","2","A"]')).toBe('["POOMSAE","KYORUGI"]');
     const toggle = screen.getByRole('button', { name: /Nomor otomatis kelas BYE/ });
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'false');

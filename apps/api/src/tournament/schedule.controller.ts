@@ -116,7 +116,7 @@ export class ScheduleController {
       .filter((key) => {
         const dims = categoryKeyDims(key);
         return slotRows.some((row) =>
-          matchesScheduleCategory(dims, row, ruleSetRow.snapshot.sourceVocabulary.format),
+          matchesScheduleCategory(dims, row, ruleSetRow.snapshot),
         );
       })
       .sort();

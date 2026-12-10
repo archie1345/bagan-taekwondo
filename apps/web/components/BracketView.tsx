@@ -180,7 +180,7 @@ function MatchVertex({
                   if (r?.entryId) e.dataTransfer.setData('text/entry-id', r.entryId);
                 }}
                 onDragOver={(e) => {
-                  if (!canDrag || !r?.entryId) return;
+                  if (!canDrag || !r?.entryId || !e.dataTransfer.types.includes('text/entry-id')) return;
                   e.preventDefault();
                   setDragOverIdx(i);
                 }}
