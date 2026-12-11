@@ -754,12 +754,12 @@ describe('FINAL/OFFICIAL arena/day SESSION document (buildSemiPrestasiSessionShe
     expect(html.indexOf(kName)).toBeLessThan(html.indexOf(pName));
   });
 
-  it('prints interleaved Kyorugi match numbers with a three slot rest between feeder and following match', () => {
+  it('prints consecutive interleaved Kyorugi match numbers and warns when rest slots run out', () => {
     const slot = slotFor(kyorugi, ['S-K1', 'S-K2']);
     const { html } = buildSemiPrestasiSessionSheetHtml(kyorugi, { ...opts, mode: 'OFFICIAL' }, slot);
     const numbers = [...html.matchAll(/font-weight="700">(\d+)<\/text>/g)].map((m) => Number(m[1]));
-    expect(numbers).toEqual([1, 2, 6, 3, 7, 4, 8]);
-    expect(new Set(numbers).size).toBe(numbers.length);
+    expect(numbers).toEqual([1, 2, 5, 3, 6, 4, 7]);
+    expect(html).toContain('sisihkan waktu tambahan jika jeda belum cukup');
   });
 
   it('prints the assigned pool movement and falls back to the category movement for older Poomsae draws', () => {

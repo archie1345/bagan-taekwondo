@@ -39,7 +39,7 @@ describe('resolveMatchNumbers', () => {
   });
 });
 
-it('reserves three slots for rest and reports a manual final that cuts the rest short', () => {
+it('numbers the last Kyorugi final consecutively and reports insufficient rest', () => {
   const matches = [
     { matchUid: 'played', status: 'PENDING', displayNo: null, round: 1, position: 1 },
     { matchUid: 'bye', status: 'WALKOVER', displayNo: null, round: 1, position: 2 },
@@ -49,9 +49,24 @@ it('reserves three slots for rest and reports a manual final that cuts the rest 
   const automatic = resolveArenaMatchNumbers([pool], true);
   expect([...automatic.numbers]).toEqual([
     ['played', 1],
+    ['final', 2],
+  ]);
+  expect(automatic.restConflict).toBe(true);
+
+  const fillerPools = ['a', 'b', 'c'].map((id) => ({
+    ...pool,
+    id,
+    bracket: { matches: [{ ...matches[0]!, matchUid: id }] },
+  }));
+  const interleaved = resolveArenaMatchNumbers([pool, ...fillerPools], true);
+  expect([...interleaved.numbers]).toEqual([
+    ['played', 1],
+    ['a', 2],
+    ['b', 3],
+    ['c', 4],
     ['final', 5],
   ]);
-  expect(automatic.restConflict).toBe(false);
+  expect(interleaved.restConflict).toBe(false);
 
   const pinned = resolveArenaMatchNumbers(
     [

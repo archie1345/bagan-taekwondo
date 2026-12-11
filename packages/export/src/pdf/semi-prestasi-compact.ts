@@ -632,7 +632,7 @@ function restNote(categories: readonly ExportCategory[], restConflict: boolean):
       category.discipline === 'KYORUGI' && category.pools.some((pool) => (pool.bracket?.rounds ?? 0) > 1),
   );
   if (!hasKyorugiRounds) return '';
-  return `<div class="meta">Jeda Kyorugi minimal ${KYORUGI_REST_SLOTS} slot antar babak. Sisihkan waktu pertandingan untuk nomor kosong atau BYE dalam jeda.${restConflict ? ' Periksa nomor manual yang mengganggu urutan atau jeda.' : ''}</div>`;
+  return `<div class="meta">Berikan jeda minimal setara ${KYORUGI_REST_SLOTS} slot pertandingan antar babak Kyorugi.${restConflict ? ' Periksa urutan laga dan sisihkan waktu tambahan jika jeda belum cukup.' : ''}</div>`;
 }
 
 /**

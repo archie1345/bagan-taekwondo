@@ -906,13 +906,12 @@ export default function SesiPage() {
 
       {pools.some((pool) => pool.discipline === 'KYORUGI' && (pool.bracket?.rounds ?? 0) > 1) ? (
         <p style={{ color: 'var(--text-dim)' }}>
-          Atlet Kyorugi mendapat jeda minimal {KYORUGI_REST_SLOTS} slot antar babak. Sisihkan waktu
-          pertandingan untuk nomor kosong atau BYE dalam jeda.
+          Berikan jeda minimal setara {KYORUGI_REST_SLOTS} slot pertandingan antar babak Kyorugi.
         </p>
       ) : null}
       {restConflict ? (
         <div className="banner banner-conflict" role="alert">
-          Ada nomor manual yang mengganggu urutan atau jeda Kyorugi. Periksa nomor sebelum pertandingan.
+          Periksa urutan laga Kyorugi dan sisihkan waktu tambahan jika jeda antar babak belum cukup.
         </div>
       ) : null}
 

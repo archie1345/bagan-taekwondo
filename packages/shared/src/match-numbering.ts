@@ -138,10 +138,14 @@ export function resolveArenaMatchNumbers(
   while (pending.length > 0) {
     while (used.has(slot)) slot += 1;
     let readyIndex = -1;
-    let nextReadySlot = Infinity;
+    let fallbackIndex = -1;
+    let fallbackSlot = Infinity;
     for (const [index, entry] of pending.entries()) {
       const available = earliest(entry);
-      nextReadySlot = Math.min(nextReadySlot, available);
+      if (available < fallbackSlot) {
+        fallbackSlot = available;
+        fallbackIndex = index;
+      }
       if (available > slot) continue;
       const current = pending[readyIndex];
       if (
@@ -154,11 +158,8 @@ export function resolveArenaMatchNumbers(
         readyIndex = index;
       }
     }
-    if (readyIndex < 0) {
-      slot = nextReadySlot;
-      continue;
-    }
-    const [entry] = pending.splice(readyIndex, 1);
+    // Keep numbering consecutive when the only remaining matches need more rest.
+    const [entry] = pending.splice(readyIndex < 0 ? fallbackIndex : readyIndex, 1);
     if (entry) numbers.set(entry.id, slot);
     slot += 1;
   }
