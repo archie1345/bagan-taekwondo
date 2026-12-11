@@ -11,7 +11,7 @@ import type { DrawSeed, Fingerprint } from '@bagantkd/shared';
  * used by the worker, the API (predictive validation) and the draw simulator.
  */
 // Kyorugi Semi-Prestasi can relax default height caps to consolidate pools within a weight class.
-export const ENGINE_VERSION = '0.9.3';
+export const ENGINE_VERSION = '0.9.4';
 
 export const ENGINE_STAGES = [
   'normalizeEntries',

@@ -34,7 +34,10 @@ export interface ResolvedPolicy {
   readonly poolTarget: number;
   readonly sizePenaltyFp: readonly number[];
   readonly dimensions: readonly Dimension[];
-  readonly beltHard: { readonly bandOf: ReadonlyMap<number, string> } | null;
+  readonly beltHard: {
+    readonly bandOf: ReadonlyMap<number, string>;
+    readonly groupByBand?: true;
+  } | null;
   readonly kyorugiGeupByRank?: ReadonlyMap<number, number>;
   readonly bracketWeightPermille: number;
   readonly contingentWeightPermille: number;
@@ -312,7 +315,11 @@ export function poolCost(members: readonly PoolEntry[], p: ResolvedPolicy): Pool
  * `poolCost` on purpose: that function is the hot loop of the optimizer and must not allocate.
  * A test pins `tier0Causes(x).length === poolCost(x).tier0`.
  */
-export function tier0Causes(members: readonly PoolEntry[], p: ResolvedPolicy): string[] {
+export function tier0Causes(
+  members: readonly PoolEntry[],
+  p: ResolvedPolicy,
+  ignoreHeightMaximum = false,
+): string[] {
   const out: string[] = [];
   const k = members.length;
   if (k > p.poolMax) out.push('POOL_SIZE_EXCEEDED');
@@ -329,7 +336,8 @@ export function tier0Causes(members: readonly PoolEntry[], p: ResolvedPolicy): s
       if (v > hi) hi = v;
     }
     const range = k === 0 || lo === Infinity ? 0 : hi - lo;
-    if (d.max !== null && range > d.max) out.push('MAX_TOLERANCE_EXCEEDED');
+    if (d.max !== null && range > d.max && !(ignoreHeightMaximum && d.dimension === 'HEIGHT'))
+      out.push('MAX_TOLERANCE_EXCEEDED');
   }
   if (p.beltHard) {
     const bands = new Set(
@@ -381,6 +389,13 @@ function orderingFor(
   };
   const ks = keys[strategy];
   return [...entries].sort((x, y) => {
+    if (p.beltHard?.groupByBand) {
+      const band = compareStrings(
+        p.beltHard.bandOf.get(x.beltRank ?? -1) ?? '',
+        p.beltHard.bandOf.get(y.beltRank ?? -1) ?? '',
+      );
+      if (band !== 0) return band;
+    }
     for (const k of ks) {
       const c = compareNumbers(k(x), k(y));
       if (c !== 0) return c;

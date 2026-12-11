@@ -1,4 +1,4 @@
-import { lowestGeupMovement } from '@bagantkd/intake';
+import { movementByBelt, sharedBeltMovement } from '@bagantkd/intake';
 import type { CategoryTemplate, PoolPolicy, RuleSet } from '@bagantkd/rules';
 import { compareNumbers, deterministicUuid, type DrawSeed } from '@bagantkd/shared';
 
@@ -100,6 +100,7 @@ export function drawCategory(args: {
     return out;
   }
   const beltRank = new Map(rs.belts.map((b) => [b.code, b.rank]));
+  const strictMovement = template.discipline === 'POOMSAE' && template.stream === 'SEMI_PRESTASI';
   const toPoolEntry = (e: EngineEntry): PoolEntry => {
     const m = e.members[0];
     return {
@@ -144,6 +145,15 @@ export function drawCategory(args: {
     resolved = resolvePolicy(rs, policy, members[0]?.ageDivisionCode ?? '', {
       allowMissingMeasures: bypass,
     });
+    if (strictMovement) {
+      const movements = movementByBelt(rs, template.movementMapCode);
+      const bandOf = new Map<number, string>();
+      for (const belt of rs.belts) {
+        const movement = movements.get(belt.code);
+        if (movement !== undefined) bandOf.set(belt.rank, movement);
+      }
+      resolved = { ...resolved, beltHard: { bandOf, groupByBand: true } };
+    }
     const built = buildCandidates(
       members.map(toPoolEntry),
       resolved,
@@ -240,6 +250,21 @@ export function drawCategory(args: {
     partition = [members.map(toPoolEntry)];
   }
 
+  const poolMovements = strictMovement
+    ? partition.map((pool) =>
+        sharedBeltMovement(
+          rs,
+          template.movementMapCode,
+          pool.flatMap((entry) => args.entries.get(entry.id)?.members.map((member) => member.beltCode) ?? []),
+        ),
+      )
+    : [];
+  const invalidMovement = poolMovements.indexOf(null);
+  if (invalidMovement !== -1) {
+    out.blocked.push({ code: 'POOMSAE_MOVEMENT_MISMATCH', params: { pool: invalidMovement + 1 } });
+    return out;
+  }
+
   // Contingent structure of the category (explains unavoidable same-contingent meetings).
   const contingents = new Map<string, number>();
   for (const e of members) contingents.set(e.contingentKey, (contingents.get(e.contingentKey) ?? 0) + 1);
@@ -283,18 +308,8 @@ export function drawCategory(args: {
       byes: bracket.byes,
       realMatches: matches.filter((m) => m.real).length,
     };
-    if (template.discipline === 'POOMSAE' && template.stream === 'SEMI_PRESTASI') {
-      const assigned = lowestGeupMovement(
-        rs,
-        template.movementMapCode,
-        pool.flatMap((entry) => args.entries.get(entry.id)?.members.map((member) => member.beltCode) ?? []),
-      );
-      if (assigned)
-        reasons.push({
-          code: 'POOMSAE_MOVEMENT_ASSIGNED',
-          params: assigned,
-        });
-    }
+    const movement = poolMovements[idx];
+    if (movement) reasons.push({ code: 'POOMSAE_MOVEMENT_ASSIGNED', params: { movement } });
     if (resolved && policy) {
       const c = poolCost(pool, resolved);
       Object.assign(metrics, {

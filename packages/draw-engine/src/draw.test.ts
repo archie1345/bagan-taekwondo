@@ -31,6 +31,34 @@ const readyScope = (out: EngineOutput) =>
 describe('draw stages 5–14', () => {
   let entries: EngineEntry[];
   let out: EngineOutput;
+  it.each([false, true])('draws each Taegeuk separately with bypassDataIssues=%s', (bypassDataIssues) => {
+    const groups = [
+      ['Taegeuk 1', ['GEUP_9', 'GEUP_8']],
+      ['Taegeuk 3', ['GEUP_7', 'GEUP_6']],
+      ['Taegeuk 5', ['GEUP_5', 'GEUP_4']],
+      ['Taegeuk 6', ['GEUP_3']],
+    ] as const;
+    const rows = groups.flatMap(([, belts]) => belts).map((code, index) => {
+      const belt = ruleSet.belts.find((candidate) => candidate.code === code)?.sourceLabels[0];
+      return `P${index},Kota ${index},3578010${index + 1}0613000${index + 1},Peserta ${index},Laki-laki,2013-06-0${index + 1},150,40,${belt},POOMSAE SEMI PRESTASI,CADET,INDIVIDUAL,Kota ${index}`;
+    });
+    const header = 'id_athlete,nama_tim,nik,namalengkap,jeniskelamin,tanggallahir,tinggibadan,beratbadan,sabuk,klasifikasi,divisi,class,tim_kontingen';
+    const snapshot = runIntake({
+      sourceName: 'poomsae.csv',
+      bytes: new TextEncoder().encode([header, ...rows].join('\n')),
+      ruleSet,
+    }).snapshot;
+    expect(snapshot?.entries).toHaveLength(7);
+    const draw = runDraw(input(snapshot?.entries ?? [], { bypassDataIssues }));
+    expect(draw.status).toBe('SAFE');
+    const pools = draw.categories.flatMap((category) => category.pools);
+    expect(pools.map((pool) => ({
+      movement: pool.reasons.find((reason) => reason.code === 'POOMSAE_MOVEMENT_ASSIGNED')?.params?.['movement'],
+      belts: pool.entryIds.map((id) => snapshot?.entries.find((e) => e.entryId === id)?.members[0]?.beltCode).sort(),
+    }))).toEqual(expect.arrayContaining(groups.map(([movement, belts]) => ({ movement, belts: [...belts].sort() }))));
+    expect(pools).toHaveLength(4);
+  });
+
   beforeAll(() => {
     const snap = runIntake({
       sourceName: 'dirty-cases.csv',

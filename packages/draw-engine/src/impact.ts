@@ -17,6 +17,7 @@ export const HARD_IMPACT_CODES = [
   'BELT_BAND_MISMATCH',
 ] as const;
 export const SOFT_IMPACT_CODES = [
+  'HEIGHT_LIMIT_OVERRIDE',
   'WEIGHT_TOLERANCE_WORSENED',
   'HEIGHT_TOLERANCE_WORSENED',
   'BELT_TOLERANCE_WORSENED',
@@ -78,9 +79,14 @@ function metricsOf(pools: readonly (readonly PoolEntry[])[], p: ResolvedPolicy):
   return { tier0, tier1Fp, tier2Fp, spread, sizePenaltyFp, singletons, ranges, excess };
 }
 
-function causeCounts(pools: readonly (readonly PoolEntry[])[], p: ResolvedPolicy): Map<string, number> {
+function causeCounts(
+  pools: readonly (readonly PoolEntry[])[],
+  p: ResolvedPolicy,
+  ignoreHeightMaximum: boolean,
+): Map<string, number> {
   const out = new Map<string, number>();
-  for (const pool of pools) for (const code of tier0Causes(pool, p)) out.set(code, (out.get(code) ?? 0) + 1);
+  for (const pool of pools)
+    for (const code of tier0Causes(pool, p, ignoreHeightMaximum)) out.set(code, (out.get(code) ?? 0) + 1);
   return out;
 }
 
@@ -94,18 +100,31 @@ export function evaluatePoolChange(
   before: readonly (readonly PoolEntry[])[],
   after: readonly (readonly PoolEntry[])[],
   p: ResolvedPolicy,
+  options?: { readonly allowHeightOverride: true },
 ): PoolChangeImpact {
   const b = metricsOf(before, p);
   const a = metricsOf(after, p);
 
-  const causesBefore = causeCounts(before, p);
-  const hard = [...causeCounts(after, p)]
+  const allowHeightOverride = options?.allowHeightOverride ?? false;
+  const causesBefore = causeCounts(before, p, allowHeightOverride);
+  const hard = [...causeCounts(after, p, allowHeightOverride)]
     .filter(([code, n]) => n > (causesBefore.get(code) ?? 0))
     .map(([code]) => code)
     .sort();
 
   const soft: string[] = [];
+  if (allowHeightOverride) {
+    const heightIndex = p.dimensions.findIndex((d) => d.dimension === 'HEIGHT');
+    const max = p.dimensions[heightIndex]?.max;
+    if (max != null && after.some((pool, i) => {
+      const previous = before[i] ?? [];
+      const beforeRange = poolCost(previous, p).ranges[heightIndex] ?? 0;
+      const afterRange = poolCost(pool, p).ranges[heightIndex] ?? 0;
+      return afterRange > Math.max(max, beforeRange);
+    })) soft.push('HEIGHT_LIMIT_OVERRIDE');
+  }
   for (const d of p.dimensions) {
+    if (d.dimension === 'HEIGHT' && soft.includes('HEIGHT_LIMIT_OVERRIDE')) continue;
     if ((a.excess[d.dimension] ?? 0) > (b.excess[d.dimension] ?? 0))
       soft.push(`${d.dimension}_TOLERANCE_WORSENED`);
   }

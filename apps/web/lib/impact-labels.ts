@@ -10,7 +10,9 @@ export const IMPACT_CODE_LABEL: Readonly<Record<string, string>> = {
   MEASURE_MISSING: 'data tinggi/berat/sabuk peserta tidak lengkap',
   MAX_TOLERANCE_EXCEEDED: 'selisih tinggi/berat melebihi batas maksimum yang ditetapkan panitia',
   BELT_BAND_MISMATCH: 'sabuk peserta berbeda kelompok dalam satu pool',
+  POOMSAE_MOVEMENT_MISMATCH: 'semua peserta dalam satu pool Poomsae Semi Prestasi harus memiliki Taegeuk yang sama',
   // soft — allowed with a reason
+  HEIGHT_LIMIT_OVERRIDE: 'selisih tinggi peserta melebihi batas maksimum kelas',
   WEIGHT_CLASS_CHANGED: 'peserta dipindahkan ke kelas berat lain pada revisi ini',
   WEIGHT_TOLERANCE_WORSENED: 'selisih berat badan dalam pool melampaui toleransi ideal',
   HEIGHT_TOLERANCE_WORSENED: 'selisih tinggi badan dalam pool melampaui toleransi ideal',

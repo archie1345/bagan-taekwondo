@@ -61,6 +61,7 @@ export function ReasonPrompt({
   const [reason, setReason] = useState('');
   const codes = verdictCodes(verdict);
   const weightClassChange = codes.includes('WEIGHT_CLASS_CHANGED');
+  const heightOverride = codes.includes('HEIGHT_LIMIT_OVERRIDE');
   const valid = reason.trim().length > 0;
   return (
     <div className="drawer-overlay" onClick={onCancel}>
@@ -71,12 +72,18 @@ export function ReasonPrompt({
         onClick={(e) => e.stopPropagation()}
       >
         <h2 style={{ marginTop: 0 }}>
-          {weightClassChange ? 'Pindah kelas berat' : 'Perubahan menurunkan kualitas'}
+          {heightOverride
+            ? 'Konfirmasi melewati batas tinggi'
+            : weightClassChange
+              ? 'Pindah kelas berat'
+              : 'Perubahan menurunkan kualitas'}
         </h2>
         <p style={{ color: 'var(--text-dim)' }}>
-          {weightClassChange
-            ? 'Isi alasan pindah kelas untuk riwayat audit. Perubahan berlaku pada revisi bagan ini.'
-            : 'Perubahan ini sah, tetapi menurunkan kualitas pengelompokan. Isi alasan (misalnya nomor komplain) agar tercatat pada riwayat audit.'}
+          {heightOverride
+            ? 'Isi alasan untuk melanjutkan meski selisih tinggi melebihi batas. Alasan dicatat dalam riwayat audit.'
+            : weightClassChange
+              ? 'Isi alasan pindah kelas untuk riwayat audit. Perubahan berlaku pada revisi bagan ini.'
+              : 'Perubahan ini sah, tetapi menurunkan kualitas pengelompokan. Isi alasan (misalnya nomor komplain) agar tercatat pada riwayat audit.'}
         </p>
         {description ? <p>{description}</p> : null}
         <ul>
@@ -103,7 +110,7 @@ export function ReasonPrompt({
             disabled={!valid || busy}
             onClick={() => onConfirm(reason.trim())}
           >
-            Terapkan
+            {heightOverride ? 'Tetap terapkan' : 'Terapkan'}
           </button>
           <button type="button" className="btn" onClick={onCancel}>
             Batal

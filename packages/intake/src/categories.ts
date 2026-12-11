@@ -1,21 +1,26 @@
 import type { CategoryGender, Gender } from '@bagantkd/domain';
 import type { CategoryTemplate, RuleSet } from '@bagantkd/rules';
 
-/** A mixed-geup Poomsae pool competes with the movement for its lowest belt. */
-export function lowestGeupMovement(
+/** Maps belts to movements from the configured belt bands. */
+export function movementByBelt(rs: RuleSet, mapCode: string | null): ReadonlyMap<string, string> {
+  const map = rs.movementMaps.find((candidate) => candidate.code === mapCode);
+  const scheme = rs.beltBandSchemes.find((candidate) => candidate.code === map?.schemeCode);
+  const movements = new Map<string, string>();
+  for (const entry of map?.entries ?? []) {
+    const band = scheme?.bands.find((candidate) => candidate.code === entry.bandCode);
+    for (const belt of band?.beltCodes ?? []) movements.set(belt, entry.movement);
+  }
+  return movements;
+}
+
+export function sharedBeltMovement(
   rs: RuleSet,
   mapCode: string | null,
   beltCodes: readonly (string | null)[],
-): { movement: string; lowerGeupBeltCode: string } | null {
-  const map = rs.movementMaps.find((candidate) => candidate.code === mapCode);
-  const scheme = rs.beltBandSchemes.find((candidate) => candidate.code === map?.schemeCode);
-  const lowestBelt = rs.belts
-    .filter((belt) => beltCodes.includes(belt.code))
-    .sort((a, b) => a.rank - b.rank)[0];
-  if (!lowestBelt) return null;
-  const band = scheme?.bands.find((candidate) => candidate.beltCodes.includes(lowestBelt.code));
-  const movement = map?.entries.find((entry) => entry.bandCode === band?.code)?.movement;
-  return movement ? { movement, lowerGeupBeltCode: lowestBelt.code } : null;
+): string | null {
+  const movements = movementByBelt(rs, mapCode);
+  const assigned = new Set(beltCodes.map((belt) => movements.get(belt ?? '')));
+  return assigned.size === 1 ? (assigned.values().next().value ?? null) : null;
 }
 
 /**
@@ -69,17 +74,7 @@ export function deriveCategory(
   let movement: string | null = null;
   const parts: string[] = [template.code];
   let complete = true;
-  const movementForBelts = (): string | null => {
-    const map = rs.movementMaps.find((m) => m.code === template.movementMapCode);
-    const scheme = rs.beltBandSchemes.find((s) => s.code === map?.schemeCode);
-    const moves = new Set(
-      input.memberBelts.map((belt) => {
-        const band = scheme?.bands.find((b) => belt !== null && b.beltCodes.includes(belt));
-        return map?.entries.find((e) => e.bandCode === band?.code)?.movement ?? null;
-      }),
-    );
-    return moves.size === 1 ? ([...moves][0] ?? null) : null;
-  };
+  const movementForBelts = () => sharedBeltMovement(rs, template.movementMapCode, input.memberBelts);
   if (template.movementMapCode !== null && !template.dimensions.includes('MOVEMENT'))
     movement = movementForBelts();
   if (template.movementMapCode !== null && !template.dimensions.includes('MOVEMENT') && movement === null)

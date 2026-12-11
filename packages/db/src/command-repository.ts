@@ -16,7 +16,7 @@ import {
   type BracketEntry,
   type PoolEntry,
 } from '@bagantkd/draw-engine';
-import { lowestGeupMovement } from '@bagantkd/intake';
+import { sharedBeltMovement } from '@bagantkd/intake';
 import { assessRuleSet, type RuleSet } from '@bagantkd/rules';
 import {
   compareStrings,
@@ -187,13 +187,15 @@ async function rebuildPoolBracket(
     seed_no: number | null;
     contingent: string;
     belt_code: string | null;
+    athlete_id: string | null;
   }>(
-    `select e.id as entry_id, e.seed_no, con.name as contingent, a.registered_belt_code as belt_code
+    `select e.id as entry_id, e.seed_no, con.name as contingent,
+            a.registered_belt_code as belt_code, a.athlete_id
      from pool_member pm
      join entry e on e.id = pm.entry_id
      join contingent con on con.id = e.contingent_id
      left join lateral (
-       select at.registered_belt_code
+       select at.registered_belt_code, em.athlete_id
        from entry_member em join athlete at on at.id = em.athlete_id
        where em.entry_id = e.id order by em.position limit 1
      ) a on true
@@ -203,14 +205,17 @@ async function rebuildPoolBracket(
   const rules = run?.rules_snapshot;
   const template = rules?.categoryTemplates.find((candidate) => candidate.code === pool?.template_code);
   if (pool && rules && template?.discipline === 'POOMSAE' && template.stream === 'SEMI_PRESTASI') {
-    const movement = lowestGeupMovement(
+    const athletes = await loadEffectiveAthletes(tx, members.flatMap((m) => (m.athlete_id ? [m.athlete_id] : [])));
+    const movement = sharedBeltMovement(
       rules,
       template.movementMapCode,
-      members.map((member) => member.belt_code),
+      members.map((m) => athletes.get(m.athlete_id ?? '')?.beltCode ?? null),
     );
+    if (members.length > 0 && movement === null)
+      throw new ContentRejected('HARD_CONSTRAINT_VIOLATED', ['POOMSAE_MOVEMENT_MISMATCH']);
     const explanation = [
       ...pool.explanation.filter((reason) => reason.code !== 'POOMSAE_MOVEMENT_ASSIGNED'),
-      ...(movement ? [{ code: 'POOMSAE_MOVEMENT_ASSIGNED', params: movement }] : []),
+      ...(movement ? [{ code: 'POOMSAE_MOVEMENT_ASSIGNED', params: { movement } }] : []),
     ];
     await tx.query(`update pool set explanation = $2::jsonb where id = $1`, [
       args.poolId,
@@ -858,7 +863,9 @@ async function evaluateChange(
   const entries = await loadPoolEntries(tx, ids, beltRank);
   const pools = (snaps: readonly PoolSnapshot[]) =>
     snaps.map((s) => s.entryIds.flatMap((id) => entries.get(id) ?? []));
-  const r = evaluatePoolChange(pools(before), pools(after), resolvePolicy(rs, policy, cat.age_code));
+  const r = evaluatePoolChange(pools(before), pools(after), resolvePolicy(rs, policy, cat.age_code), {
+    allowHeightOverride: true,
+  });
   const impact = {
     change: r.change,
     poolUids: after.map((s) => s.poolUid),
@@ -1236,13 +1243,12 @@ async function applyOnce(tx: SqlExecutor, cmd: DrawCommand, actor: CommandActor)
       ...(verdict.impact ? { impact: verdict.impact } : {}),
     };
   }
-  if (verdict.level === 'YELLOW' && (cmd.reason ?? '').trim() === '')
-    throw new ContentRejected('REASON_REQUIRED', verdict.softViolations, verdict);
-
   const { seed, budgetPerEntry } = await drawRunOf(tx, rev.id);
   for (const poolId of new Set(result.touchedPools)) {
     await rebuildPoolBracket(tx, { revisionId: rev.id, poolId, seed, budgetPerEntry });
   }
+  if (verdict.level === 'YELLOW' && (cmd.reason ?? '').trim() === '')
+    throw new ContentRejected('REASON_REQUIRED', verdict.softViolations, verdict);
 
   const id = await insertDrawCommand(tx, {
     tournamentId: rev.tournament_id,

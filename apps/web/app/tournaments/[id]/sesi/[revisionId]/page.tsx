@@ -958,7 +958,7 @@ export default function SesiPage() {
 
       {conflict ? <RevisionConflictBanner onReload={reload} /> : null}
       {banner ? (
-        <div className="banner banner-conflict" role="alert">
+        <div className="banner banner-conflict session-command-error" role="alert">
           <span>{banner}</span>
           <button className="btn" onClick={() => setBanner(null)}>
             Tutup

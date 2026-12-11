@@ -771,6 +771,12 @@ textarea:focus {
   color: var(--red);
 }
 
+.session-command-error {
+  position: sticky;
+  top: 100px;
+  z-index: 20;
+}
+
 .banner-info {
   background: var(--surface-2);
   border: 1px solid var(--border);

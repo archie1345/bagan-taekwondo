@@ -401,6 +401,35 @@ describe('arena BYE numbering', () => {
       }),
     ));
   });
+
+  it('shows a persistent refusal when an upward pool drop exceeds the height limit', async () => {
+    vi.mocked(api.revision).mockResolvedValue({ lifecycle: 'DRAFT', lock_version: 2 } as Awaited<
+      ReturnType<typeof api.revision>
+    >);
+    const first = byeCategory('KYORUGI', 'Pool 1 athlete');
+    const second = byeCategory('KYORUGI', 'Pool 2 athlete').pools[0]!;
+    const teammate = byeCategory('KYORUGI', 'Teammate').pools[0]!.members[0]!;
+    vi.mocked(api.session).mockResolvedValue([
+      { ...first, pools: [first.pools[0]!, { ...second, ordinal: 2, isWalkover: false, members: [...second.members, teammate] }] },
+    ]);
+    vi.mocked(api.moveEntry).mockResolvedValueOnce({
+      outcome: 'REJECTED',
+      rejectionCode: 'HARD_CONSTRAINT_VIOLATED',
+      verdict: { level: 'RED', hardViolations: ['MAX_TOLERANCE_EXCEEDED'] },
+      resultingRevisionId: null,
+      commandRowId: 'height-refusal',
+      replayed: false,
+    });
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <SesiPage />
+      </SWRConfig>,
+    );
+    const destination = await screen.findByRole('row', { name: /Pool 1 athlete/ });
+    fireEvent.drop(destination, { dataTransfer: { types: ['text/entry-id'], getData: () => 'Pool 2 athlete' } });
+    const refusal = await screen.findByText(/selisih tinggi\/berat/);
+    expect(refusal.closest('[role="alert"]')).toHaveClass('session-command-error');
+  });
 });
   it('asks for confirmation before resetting the draft and clears the saved order', async () => {
     const key = 'bagantkd.pool-order.["revision-1","2","A"]';

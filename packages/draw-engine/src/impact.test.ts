@@ -178,6 +178,26 @@ describe('evaluatePoolChange (AUD-005)', () => {
     expect(r.level).toBe('RED');
     expect(r.hardViolations).toContain('MAX_TOLERANCE_EXCEEDED');
     expect(evaluatePoolChange(before, after, higherCap).level).toBe('YELLOW');
+    expect(evaluatePoolChange(before, after, KYORUGI, { allowHeightOverride: true })).toMatchObject({
+      level: 'YELLOW',
+      hardViolations: [],
+      softViolations: expect.arrayContaining(['HEIGHT_LIMIT_OVERRIDE']),
+    });
+  });
+
+  it('keeps a weight maximum hard when the same change exceeds height', () => {
+    const p = kyorugi((rs) => {
+      const weight = rs.poolPolicies.find((policy) => policy.code === 'KYORUGI_SEMI_POOL')!
+        .tolerances.find((t) => t.dimension === 'WEIGHT')!;
+      weight.max = { status: 'SET', value: 2000, provenance: { source: 'COMMITTEE' } };
+    });
+    const a = [e(), e()];
+    const b = [e({ weightG: 45000, heightMm: 1560 }), e({ weightG: 45000, heightMm: 1560 })];
+    const { before, after } = swap(a, b, 0, 0);
+    expect(evaluatePoolChange(before, after, p, { allowHeightOverride: true })).toMatchObject({
+      level: 'RED',
+      hardViolations: ['MAX_TOLERANCE_EXCEEDED'],
+    });
   });
 
   it('RED MEASURE_MISSING is raised only for a newly missing value, not one that merely moved', () => {

@@ -77,4 +77,21 @@ describe('ReasonPrompt', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Batal' }));
     expect(onCancel).toHaveBeenCalled();
   });
+
+  it('explicitly asks for confirmation when the move exceeds the height limit', () => {
+    const onConfirm = vi.fn();
+    render(
+      <ReasonPrompt
+        verdict={{ ...yellow, softViolations: ['HEIGHT_LIMIT_OVERRIDE'] }}
+        onConfirm={onConfirm}
+        onCancel={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Konfirmasi melewati batas tinggi' })).toBeInTheDocument();
+    const apply = screen.getByRole('button', { name: 'Tetap terapkan' });
+    expect(apply).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Alasan'), { target: { value: 'Disetujui panitia' } });
+    fireEvent.click(apply);
+    expect(onConfirm).toHaveBeenCalledWith('Disetujui panitia');
+  });
 });

@@ -48,13 +48,18 @@ for (const backend of testBackends()) {
 
     const key = () => randomUUID();
 
-    async function scenario(athletes: SyntheticAthlete[], weightClasses?: readonly string[]) {
+    async function scenario(
+      athletes: SyntheticAthlete[],
+      weightClasses?: readonly string[],
+      rules = provisionalRuleSet,
+      csv = kyorugiSemiCsv(athletes),
+    ) {
       const t = await newTournament(db);
       await newArena(db, t.tournament);
       const { revisionId } = await seedDrawnRevision(
         db,
         { tournamentId: t.tournament, actorId: t.officer },
-        provisionalRuleSet,
+        rules,
         weightClasses
           ? new TextEncoder().encode(
               new TextDecoder()
@@ -65,7 +70,7 @@ for (const backend of testBackends()) {
                 )
                 .join('\n'),
             )
-          : kyorugiSemiCsv(athletes),
+          : csv,
       );
       const officer: CommandActor = { userId: t.officer, role: 'DRAWING_OFFICER' };
       const pools = async (): Promise<PoolView[]> => {
@@ -144,6 +149,32 @@ for (const backend of testBackends()) {
     }
 
     const softOf = (v: ConstraintVerdict) => (v.level === 'YELLOW' ? v.softViolations : []);
+
+    it('rejects a move or swap between different Taegeuk pools even with a reason', async () => {
+      const entries = [
+        athlete('Taegeuk 1 A', 'A'),
+        athlete('Taegeuk 1 B', 'B', { belt: 'GEUP 8 - KUNING STRIP HIJAU' }),
+        athlete('Taegeuk 3 A', 'C', { belt: 'GEUP 7 - HIJAU' }),
+        athlete('Taegeuk 3 B', 'D', { belt: 'GEUP 6 - HIJAU STRIP BIRU' }),
+      ];
+      const csv = new TextEncoder().encode(new TextDecoder().decode(kyorugiSemiCsv(entries))
+        .replaceAll('KYORUGI SEMI PRESTASI,CADET,-49,', 'POOMSAE SEMI PRESTASI,CADET,INDIVIDUAL,'));
+      const s = await scenario(entries, undefined, provisionalRuleSet, csv);
+      const pools = await s.pools();
+      expect(pools.map((pool) => pool.members.length)).toEqual([2, 2]);
+      const [a, b] = pools;
+      const initialVersion = await s.lockVersion();
+      const refusal = {
+        outcome: 'REJECTED',
+        rejectionCode: 'HARD_CONSTRAINT_VIOLATED',
+        verdict: { level: 'RED', hardViolations: ['POOMSAE_MOVEMENT_MISMATCH'] },
+      };
+      expect(await s.move(a!.members[0]!.entryId, b!.poolUid, 'Manual override')).toMatchObject(refusal);
+      expect(await s.swap(a!.members[0]!.entryId, b!.members[0]!.entryId, 'Manual override')).toMatchObject(refusal);
+      expect(await s.lockVersion()).toBe(initialVersion);
+      expect(await s.pools()).toEqual(pools);
+      expect(await s.swap(a!.members[0]!.entryId, a!.members[1]!.entryId)).toMatchObject({ outcome: 'APPLIED' });
+    });
 
     it('adds an empty pool, moves a participant, then restores the initial draw', async () => {
       const s = await scenario([athlete('First', 'A'), athlete('Second', 'B')]);
@@ -337,13 +368,19 @@ for (const backend of testBackends()) {
       else expect(await s.pools()).toEqual(before);
     });
 
-    it('HEIGHT degradation: YELLOW needs a reason; without one nothing changes, with one it applies and is audited', async () => {
+    it.each([false, true])('audits height degradation with limit override %s', async (override) => {
+      const rules = structuredClone(provisionalRuleSet);
+      const height = rules.poolPolicies
+        .find((p) => p.code === 'KYORUGI_SEMI_POOL')!
+        .tolerances.find((t) => t.dimension === 'HEIGHT' && t.ageDivisionCode === null)!;
+      height.max = { status: 'SET', value: override ? 50 : 250, provenance: { source: 'COMMITTEE' } };
+      const expectedCode = override ? 'HEIGHT_LIMIT_OVERRIDE' : 'HEIGHT_TOLERANCE_WORSENED';
       const s = await scenario([
         ...[150, 151, 152, 153].map((h, i) =>
           athlete(`Pendek ${i + 1}`, `Kota ${'ABAC'[i]}`, { heightCm: h }),
         ),
         ...[170, 171, 172].map((h, i) => athlete(`Tinggi ${i + 1}`, `Kota ${'ABC'[i]}`, { heightCm: h })),
-      ]);
+      ], undefined, rules);
       const [short, tall] = await s.pools();
       expect(short?.members).toHaveLength(4);
       expect(tall?.members).toHaveLength(3);
@@ -353,7 +390,7 @@ for (const backend of testBackends()) {
       const refused = await s.move(mover, tall?.poolUid as string);
       expect(refused).toMatchObject({ outcome: 'REJECTED', rejectionCode: 'REASON_REQUIRED' });
       expect(refused.verdict.level).toBe('YELLOW');
-      expect(softOf(refused.verdict)).toContain('HEIGHT_TOLERANCE_WORSENED');
+      expect(softOf(refused.verdict)).toContain(expectedCode);
       // no partial mutation, no version bump, the attempt is logged with its verdict
       expect(await s.lockVersion()).toBe(v0);
       expect((await s.pools()).map((p) => p.members.length)).toEqual([4, 3]);
@@ -363,13 +400,13 @@ for (const backend of testBackends()) {
         verdict: ConstraintVerdict;
       }>(`select outcome, rejection_code, verdict from draw_command where id = $1`, [refused.commandRowId]);
       expect(logged).toMatchObject({ outcome: 'REJECTED', rejection_code: 'REASON_REQUIRED' });
-      expect(softOf(logged?.verdict as ConstraintVerdict)).toContain('HEIGHT_TOLERANCE_WORSENED');
+      expect(softOf(logged?.verdict as ConstraintVerdict)).toContain(expectedCode);
 
       const applied = await s.move(mover, tall?.poolUid as string, 'Keluhan kontingen: pindah demi jadwal');
       expect(applied).toMatchObject({ outcome: 'APPLIED', rejectionCode: null });
       expect((await loadEntryMovements(db, s.revisionId)).get(mover)).toBe('POOL_MOVE');
       expect(applied.verdict.level).toBe('YELLOW');
-      expect(softOf(applied.verdict)).toContain('HEIGHT_TOLERANCE_WORSENED');
+      expect(softOf(applied.verdict)).toContain(expectedCode);
       expect(applied.verdict.impact?.change).toBe('WORSE');
       expect(applied.verdict.impact?.after.excess['HEIGHT']).toBeGreaterThan(
         applied.verdict.impact?.before.excess['HEIGHT'] ?? 0,
@@ -388,7 +425,7 @@ for (const backend of testBackends()) {
       );
       expect(audit?.reason).toBe('Keluhan kontingen: pindah demi jadwal');
       expect(audit?.after.verdict).toBe('YELLOW');
-      expect(audit?.after.violations).toContain('HEIGHT_TOLERANCE_WORSENED');
+      expect(audit?.after.violations).toContain(expectedCode);
       expect(audit?.after.impact.change).toBe('WORSE');
       const [cmd] = await db.query<{ verdict: ConstraintVerdict }>(
         `select verdict from draw_command where id = $1`,
