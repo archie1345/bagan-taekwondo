@@ -465,21 +465,21 @@ export class EntryInspectionController {
         // Automatically remix any previously requested CANDIDATE draw runs (one per distinct seed,
         // ordered so the most recently requested run is recreated last and stays `latestRevision`).
         const prevRuns = await tx.query<{
-          id: string;
           seed: string;
           scope: string[];
-          requested_at: string;
           schedule_slot: { dayNumber: number; arenaCode: string } | null;
         }>(
-          `select distinct on (seed) id, seed, scope, requested_at, params->'scheduleSlot' as schedule_slot
-           from draw_run
-           where tournament_id = $1 and kind = 'CANDIDATE' and status not in ('FAILED', 'UNSAFE')
-           order by seed, requested_at desc`,
+          `select seed, scope, schedule_slot
+           from (
+             select distinct on (seed) seed, scope, requested_at, params->'scheduleSlot' as schedule_slot
+             from draw_run
+             where tournament_id = $1 and kind = 'CANDIDATE' and status not in ('FAILED', 'UNSAFE')
+             order by seed, requested_at desc
+           ) as latest_by_seed
+           order by requested_at, seed`,
           [tournamentId],
         );
         if (prevRuns.length === 0) return;
-
-        prevRuns.sort((a, bRun) => a.requested_at.localeCompare(bRun.requested_at));
 
         const [tournamentRow] = await tx.query<{ code: string }>(
           `select code from tournament where id = $1`,

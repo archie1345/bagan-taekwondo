@@ -1,0 +1,12 @@
+.git
+.next
+**/.next
+node_modules
+**/node_modules
+dist
+**/dist
+.env
+.env.*
+!.env.example
+data/private/*
+!data/private/.gitkeep

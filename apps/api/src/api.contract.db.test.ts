@@ -417,4 +417,37 @@ describe.skipIf(!adminUrl)('API contract — postgres', () => {
       ]),
     ).toHaveLength(2);
   });
+
+  it('saves participant corrections and remixes previous draws in request order', async () => {
+    const [entry] = await db.query<{ id: string }>(
+      `select id from entry where tournament_id = $1 and external_ref = 'REG003'`,
+      [tournament],
+    );
+    const res = await request(server)
+      .patch(`/tournaments/${tournament}/entries/${entry?.id}`)
+      .set('x-actor-id', officer)
+      .send({ heightMm: 1600, weightG: 45000 });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, remixed: true });
+    expect(
+      await db.query(
+        `select mc.field, mc.corrected_value
+         from measurement_correction mc join entry_member em on em.athlete_id = mc.athlete_id
+         where em.entry_id = $1 order by mc.field`,
+        [entry?.id],
+      ),
+    ).toEqual([
+      { field: 'HEIGHT', corrected_value: '1600' },
+      { field: 'WEIGHT', corrected_value: '45000' },
+    ]);
+
+    const runs = await db.query<{ id: string; seed: string }>(
+      `select id, seed from draw_run
+       where tournament_id = $1 and intake_snapshot_id <> $2
+       order by seed`,
+      [tournament, snapshotId],
+    );
+    expect(runs.map((run) => run.seed)).toEqual(['101', '102', '20260827']);
+    expect(res.body.remixedDrawRunId).toBe(runs.find((run) => run.seed === '102')?.id);
+  });
 });

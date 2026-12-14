@@ -163,7 +163,7 @@ export function resolveSpsSheetNames(sheetNames: readonly string[]): ResolvedSps
   const participantSheet = findOneSheet(
     sheetNames,
     'semi-prestasi (participant roster) sheet',
-    (key) => key.includes('semi') && key.includes('prestasi'),
+    (key) => key.includes('query') && key.includes('kolektif') && key.includes('edit'),
   );
   return { jadwalSheet, participantSheet };
 }

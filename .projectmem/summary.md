@@ -1,6 +1,6 @@
 # projectmem - bagan-taekwondo
 
-_Last updated: 2026-12-11_
+_Last updated: 2026-12-14_
 
 ## Project purpose
 Deterministic, auditable, explainable draw system for Taekwondo tournaments (prestasi and semi-prestasi, Kyorugi and Poomsae): intake, validation, pooling, brackets, byes, seeds, contingent separation, explainability, a review/editing web UI, and PDF/XLSX export.
@@ -12,6 +12,7 @@ Deterministic, auditable, explainable draw system for Taekwondo tournaments (pre
   - Partial attempt: Enabled cross-Taeguk Poomsae pools, nearest geup/weight/height scoring, and per-pool lower-geup Taeguk assignment [packages/draw-engine/src/draw.ts]
 - [OPEN] #0005 Updated web API URL to follow browser hostname and exposed local API on all interfaces; added WSL origin to dev CORS allowlist [apps/web/lib/api.ts] (open)
 - [OPEN] #0003 Browser draw actions fail when crypto.randomUUID is unavailable over WSL HTTP [apps/web/lib/api.ts] (open)
+- [DONE] #0026 Saving changes in Perbaikan Data Peserta returns Internal Server Error. -> Sort latest candidate runs per seed by requested_at in PostgreSQL, avoiding Date.localeCompare. PATCH regression passes, and rollback-only local smoke test produced 19 remix runs. [apps/api/src/tournament/entry-inspection.controller.ts:467] (fixed)
 - [DONE] #0025 Kyorugi match numbering jumps by three or four near the end; identify the gap and keep automatic numbers sequential. -> Removed automatic rest-slot numbering gaps in session and compact PDF. Interleaving and rest warnings remain, manual numbers stay pinned. 150 tests and typecheck pass; two Chromium layout failures reproduced with HEAD renderer. Restarted local API and export worker. [packages/shared/src/match-numbering.ts] (fixed)
   - Partial attempt: Sequential fallback removes empty Kyorugi slots and retains rest warnings. Unit regression passed; PDF expectation still encoded skipped slot and two Chromium page-count checks need comparison with baseline.
 - [DONE] #0024 Poomsae Semi Prestasi must group only athletes assigned to the same Taegeuk by Geup: 9–8 T1, 7–6 T3, 5–4 T5, 3 T6. -> Strict same-Taegeuk grouping uses the existing movement map in generation and rejects mismatched draft edits without an override. Saved-data simulation verified all 39 pools, 62 focused tests and typecheck passed. Engine bumped to 0.9.4 and local API and worker restarted. [packages/draw-engine/src/draw.ts] (fixed)
@@ -24,12 +25,10 @@ Deterministic, auditable, explainable draw system for Taekwondo tournaments (pre
 - [DONE] #0019 The height-limit walkover fallback excludes over-weight classes, leaving Cadet Putra Over 65 kg split into a singleton and a two-person pool. [packages/draw-engine/src/draw.ts:162] -> Removed the under-only guard. Verified the saved Arena D Cadet Putra Over 65 kg category redraws as one pool of three in Chromium. [packages/draw-engine/src/draw.ts:162] (fixed)
 - [DONE] #0018 Cadet female Under 51 kg at 153/155/158/165 cm becomes two pairs: walkover repair chooses splitting a three-person pool over filling it to four when both exceed the height cap. [packages/draw-engine/src/pooling.ts:880] -> Engine 0.9.1 live. New Arena D Day 1 draft shows one Cadet Putri Under 51 kg pool with all four athletes, verified in Chromium. Typecheck and 45 focused engine tests passed. [packages/draw-engine/src/draw.test.ts] (fixed)
 - [DONE] #0017 Local API and worker still serve engine 0.6.0 after building the over-class fix. Saved Arena D contains five unsigned over-class rows; recent runs all omit over categories. [scripts/dev.mjs] -> Restarted local API, worker, and web on the rebuilt sources. Regenerated Arena D day one from its stored intake, and verified Chromium renders 31 under categories and all five over classes in the new draft. [scripts/dev.mjs] (fixed)
-- [DONE] #0016 Pool reordering uses a direction-dependent target index and leaves gaps between pool cards outside the drop area, so upper and lower placement is unreliable. [apps/web/app/tournaments/[id]/sesi/[revisionId]/page.tsx] -> Expanded pool cards to accept the upper and lower gaps, selected the insertion side by cursor position, and showed a boundary marker. Verified native Chromium dragging both ways in a saved arena, plus Undo, exports, 130 web tests, and typecheck. [apps/web/app/tournaments/[id]/sesi/[revisionId]/page.tsx] (fixed)
-- ...and 26 older fixed issues not shown (`pjm search`, or `get_issue(issue_id)` via MCP)
+- ...and 27 older fixed issues not shown (`pjm search`, or `get_issue(issue_id)` via MCP)
 
 ## Decisions
-- ...3 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
-- Arena Kyorugi numbering reserves at least three slots between a played feeder and its next round, prioritizes other playable matches to fill time, preserves manual numbers, and flags infeasible manual overrides. [packages/shared/src/match-numbering.ts]
+- ...4 earlier decisions not shown (`pjm search`, or `search_events(query)` via MCP)
 - Turning arena BYE auto-numbering off opens manual number fields for singleton walkover matches. Saved numbers reserve their slots in web preview and arena PDF in either mode. [packages/shared/src/match-numbering.ts]
 - Weight-class reassignment from Cek & Atur Bagan changes only the existing draft revision's Kyorugi pool membership. It requires an audit reason, supports undo/redo, and keeps registration and weigh-in data intact. [packages/db/src/command-repository.ts]
 - Session table and bracket mark each participant with their latest applied MOVE_ENTRY or SWAP_ENTRIES from the revision audit. Active BYE markers remain visible alongside later movement badges. [packages/db/src/command-repository.ts]
@@ -44,6 +43,7 @@ Deterministic, auditable, explainable draw system for Taekwondo tournaments (pre
 - Authorized draft participant moves and swaps may exceed a pool's maximum height spread after confirmation with an audit reason. Other hard constraints remain enforced and the draw generator still uses the original height limit.
 - Poomsae Semi Prestasi uses strict same-Taegeuk pools based on the configured Geup movement map. Data bypass and manual confirmation cannot mix movements. The existing category keys stay stable, and existing draws must be regenerated to regroup old pools. [packages/draw-engine/src/draw.ts]
 - Automatic Kyorugi arena numbering uses consecutive numbers. It interleaves matches for rest where possible and warns when rest is short. Explicit manual numbers remain authoritative. The compact PDF template version is bumped to avoid serving an old numbered export. [packages/shared/src/match-numbering.ts]
+- Vercel deployment keeps API private behind the Next.js /api proxy with a web-to-api API_URL binding, and runs the existing queue worker as a Vercel daemon. [vercel.json]
 
 ## Notes
 - feat(bracket): diagonal funnel connector instead of a right-angle elbow
