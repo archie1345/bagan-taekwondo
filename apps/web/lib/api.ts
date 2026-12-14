@@ -4,9 +4,7 @@
  * caller re-fetches. DEV AUTH ONLY: identity is an `x-actor-id` header, not a real session — see
  * lib/dev-auth.tsx.
  */
-export const API_BASE =
-  process.env['NEXT_PUBLIC_API_URL'] ??
-  `http://${typeof window === 'undefined' ? '127.0.0.1' : window.location.hostname}:3000`;
+export const API_BASE = '/api';
 
 export function newIdempotencyKey(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
